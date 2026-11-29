@@ -38,12 +38,12 @@ class InputHandler {
         if (this.consume('KeyP')) {
             this.game.setState('paused');
         }
-        if (this.consume('KeyO')) {
-            this.game.UI.actions.win(); // 直接通关，仅供测试
-        }
-        if (this.consume('KeyK')) {
-            this.game.UI.actions.lose(); // 直接失败，仅供测试
-        }
+        // if (this.consume('KeyO')) {
+        //     this.game.UI.actions.win(); // 直接通关，仅供测试
+        // }
+        // if (this.consume('KeyK')) {
+        //     this.game.UI.actions.lose(); // 直接失败，仅供测试
+        // }
         if (this.consume('KeyT')) {
             if (this.game.state == 'playing') {
                 if (this.game.levelManager.recording == false) {

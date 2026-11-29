@@ -34,7 +34,10 @@ body {
 
     .overlay p {
         margin: 0;
-        opacity: 0.8;
+        opacity: 1;
+        font-size: 20px;
+        width: 740px;
+        text-indent: each-line 40px;
     }
 
     .overlay button {

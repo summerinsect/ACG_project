@@ -104,6 +104,7 @@ class Door{
 			this.currentAngle = 0;
 		}
 		this.doorPlayerCollision(this.levelManager.player);
+		this.levelManager.canOpenSomeDoor |= this.checkOpen();
 	}
 
 	update(alpha) {
@@ -133,15 +134,19 @@ class Door{
 		return distToSegment(pos, ra, rb);
 	}
 
-	openWithKeyByPlayer() {
-		if (this.opening) return;
-		if (!this.openByKey) return;
-		if (this.player.keyCount <= 0) return;
+	checkOpen() {
+		if (this.opening) return false;
+		if (!this.openByKey) return false;
+		if (this.player.keyCount <= 0) return false;
 		const dist = Math.min(
 			this.distToLeftDoor(new THREE.Vector3(this.player.state.x, 0, this.player.state.z)).dist,
 			this.distToRightDoor(new THREE.Vector3(this.player.state.x, 0, this.player.state.z)).dist
 		);
-        if (dist > Layout.doorOpenDist) return;
+		return dist <= Layout.doorOpenDist;
+	}
+
+	openWithKeyByPlayer() {
+		if (!this.checkOpen()) return;
 		this.player.keyCount--;
 		this.opening = true;
 		this.levelManager.statesThisRound.openDoor.push({

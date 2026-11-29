@@ -64,6 +64,9 @@ class Game {
             backToMenu: () => {
                 this.setState('menu');
             },
+            guide: () => {
+                this.setState('guide');
+            },
             clearProgress: () => {
                 clearProgress(this.progress);
                 this.UI.refreshLevelSelect(levels, this.progress);

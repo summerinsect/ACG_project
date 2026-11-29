@@ -52,6 +52,7 @@ class Key{
     tick() {
         this.prevRotation = this.currentRotation;
         this.currentRotation += this.rotationSpeed * this.game.TICK;
+        this.levelManager.canPickSomeKey |= this.checkPick();
     }
 
     update(alpha) {
@@ -59,13 +60,15 @@ class Key{
         this.root.rotation.y = rotation;
     }
 
-    pickUpByPlayer() {
-        console.log('try to pick up key');
-        if (this.taken == true || this.assignedAgent != -1) return;
+    checkPick() {
+        if (this.taken == true || this.assignedAgent != -1) return false;
         const player = this.levelManager.player;
         const dist = Math.hypot(this.root.position.x - player.state.x, this.root.position.z - player.state.z); // 静态物体可以直接用世界坐标
-        if (dist > Layout.keyPickDist) return;
-        console.log(`Player successfully picked up key`);
+        return dist <= Layout.keyPickDist;
+    }
+
+    pickUpByPlayer() {
+        if (!this.checkPick()) return;
         this.levelManager.player.keyCount++;
         this.taken = true;
         this.root.visible = false;

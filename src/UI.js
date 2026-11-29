@@ -17,7 +17,7 @@ class UI {
             menu: el('div', { className: 'overlay' }, [
                 el('h1', { textContent: '门' }),
                 el('button', { textContent: '开始游戏', onclick: actions.selectLevel }),
-                el('p', { textContent: '走到告示牌就算通关' }),
+                el('button', { textContent: '操作说明', onclick: actions.guide }),
             ]),
             levelSelect: el('div', { className: 'overlay' }, [
                 el('h2', { textContent: '选择关卡' }),
@@ -30,8 +30,8 @@ class UI {
             paused: el('div', { className: 'overlay' }, [
                 el('h2', { textContent: '已暂停' }),
                 el('button', { textContent: '继续', onclick: actions.resume }),
-                el('button', { textContent: '撤销上一轮', onclick: actions.cancel }),
-                el('button', { textContent: '重试本轮', onclick: actions.retry }),
+                // this.cancelButton = el('button', { textContent: '撤销上一轮', onclick: actions.cancel }),
+                // this.retryButton = el('button', { textContent: '重试本轮', onclick: actions.retry }),
                 el('button', { textContent: '返回选关', onclick: actions.selectLevel }),
             ]),
             win: el('div', { className: 'overlay' }, [
@@ -46,6 +46,16 @@ class UI {
                 el('button', { textContent: '返回选关', onclick: actions.selectLevel }),
             ]),
             playing: el('div', { className: 'hud' }),
+            guide: el('div', { className: 'overlay' }, [
+                el('h1', {}, ['操作说明']),
+                el('p', {}, ['游戏中，玩家需要在有限的回合内到达告示牌标识的终点。', el('br'),
+                    '每个回合中，玩家的行为都将被 NPC 记录。下一回合中，NPC 将模仿玩家在上一回合的行为。', el('br'),
+                    '当玩家或模仿玩家的 NPC 持续处于某个颜色的压力机关上时，对应颜色的门将会开启。玩家或 NPC 离开机关时，对应颜色的门将会关闭。', el('br'),
+                    '当玩家或模仿玩家的 NPC 持有钥匙时，可以消耗钥匙开启任意一扇和钥匙颜色相同的门。玩家不能拾取在本回合将要被 NPC 拾取的钥匙。', el('br'),
+                    '灵活运用游戏机制，解开谜题，开启抵达终点的道路吧！', el('br'),
+                ]),
+                el('button', { textContent: '返回', onclick: actions.backToMenu }),
+            ]),
         };
 
         for (const screen of Object.values(this.screens)) {
@@ -84,7 +94,7 @@ class UI {
         this.nextButton.classList.toggle('hidden', !available);
     }
 
-    setHudText(text) {
+    setHudText(text, id) {
         this.screens.playing.textContent = text;
     }
 } 
