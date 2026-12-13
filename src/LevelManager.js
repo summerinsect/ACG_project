@@ -87,19 +87,36 @@ class LevelManager {
             const agent = new Agent(this, i);
             this.agents.push(agent);
         }
+        this.setHudTextWhenPreparing();
+    }
+
+    setHudTextWhenPreparing() {
+        const isGp = this.game.inputHandler.device === 'gamepad';
+        this.game.UI.setHudText(isGp
+            ? "按 X 开始本回合\n按 Y 撤销上一回合\n按 Start 暂停\n"
+            : "按 R 开始本回合\n按 T 撤销上一回合\n"
+        );
     }
 
     setHudTextWhenRecording() {
         const remainingTime = this.maxRoundTime * 60 - this.tickCount;
+        const isGp = this.game.inputHandler.device === 'gamepad';
         let text = `${Math.floor(remainingTime / 60)}:${Math.floor(remainingTime % 60 / 60 * 100)}\n`;
-        text += 'W A S D 移动\n按 P 暂停\n按 E 结束本回合\n按 T 重试本回合\n';
-        if (this.canPickSomeKey) {
-            text += '按 F 拾取钥匙\n';
-        }
-        if (this.canOpenSomeDoor) {
-            text += '按 F 开门\n';
+        if (isGp) {
+            text += '左摇杆/十字键 移动\n右摇杆 移动视角\n按 Start 暂停\n按 B 结束本回合\n按 Y 重试本回合\n';
+            if (this.canPickSomeKey) text += '按 A 拾取钥匙\n';
+            if (this.canOpenSomeDoor) text += '按 A 开门\n';
+        } else {
+            text += 'W A S D 移动\n按 P 暂停\n按 E 结束本回合\n按 T 重试本回合\n';
+            if (this.canPickSomeKey) text += '按 F 拾取钥匙\n';
+            if (this.canOpenSomeDoor) text += '按 F 开门\n';
         }
         this.game.UI.setHudText(text);
+    }
+
+    refreshHud() {
+        if (this.recording) this.setHudTextWhenRecording();
+        else this.setHudTextWhenPreparing();
     }
 
     tick() {
@@ -133,7 +150,7 @@ class LevelManager {
             // 不管如何进入这一轮，都必须有足够的录像
             console.error(`invalid round ${round}, only ${this.recordedStates.length} recorded states available`);
         }
-        this.game.UI.setHudText("按 R 开始本回合\n按 T 撤销上一回合\n");
+        this.setHudTextWhenPreparing();
         this.round = round;
         this.recording = false;
         this.tickCount = 0;
@@ -175,7 +192,7 @@ class LevelManager {
 
     startRound() {
         if (this.recording) return;
-        this.game.UI.setHudText("W A S D 移动\n鼠标移动视角\n按 E 结束本回合\n按 P 暂停");
+        this.setHudTextWhenRecording();
         this.recording = true;
         for (let i = 0; i < this.round; i++) {
             this.agents[i].valid = true;

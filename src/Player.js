@@ -68,17 +68,12 @@ class Player {
 
     tick() {
         this.prevState = { ...this.state };
-        const f = (this.game.inputHandler.isHeld('KeyW') ? 1 : 0) - (this.game.inputHandler.isHeld('KeyS') ? 1 : 0);
-        const r = (this.game.inputHandler.isHeld('KeyD') ? 1 : 0) - (this.game.inputHandler.isHeld('KeyA') ? 1 : 0);
+        const { f, r } = this.game.inputHandler.getMove();
 
         const cameraYaw = this.game.followCamera.yaw;
         const fx = -Math.sin(cameraYaw), fz = -Math.cos(cameraYaw);
         const rx = Math.cos(cameraYaw), rz = -Math.sin(cameraYaw);
-        let mx = fx * f + rx * r, mz = fz * f + rz * r;
-        if (f != 0 || r != 0) {
-            const len = Math.hypot(mx, mz);
-            mx /= len; mz /= len;
-        }
+        const mx = fx * f + rx * r, mz = fz * f + rz * r;
 
         const newX = this.state.x + mx * this.velocity * this.game.TICK;
         const newZ = this.state.z + mz * this.velocity * this.game.TICK;
