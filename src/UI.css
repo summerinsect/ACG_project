@@ -52,10 +52,31 @@ body {
         transition: transform 0.1s, background 0.1s;
     }
 
-        .overlay button:hover {
+        .overlay button:hover,
+        .overlay button.selected {
             background: #fff;
             transform: scale(1.05);
         }
+
+        .overlay button.selected {
+            box-shadow: 0 0 0 3px #ffca28;
+        }
+
+        .overlay button.active-option {
+            outline: 3px solid #43a047;
+        }
+
+.settings-label {
+    font-size: 18px;
+    opacity: 0.9;
+}
+
+.settings-hint {
+    font-size: 14px;
+    opacity: 0.8;
+    max-width: 560px;
+    text-align: center;
+}
 
         .overlay button.secondary {
             min-width: 140px;

@@ -56,13 +56,27 @@ class Game {
     }
 
     initUI() {
+        this.settingsReturnState = 'menu';
         this.UI = new UI({
+            initialDevice: this.inputHandler.device,
             selectLevel: () => {
                 this.UI.refreshLevelSelect(levels, this.progress);
                 this.setState('levelSelect');
             },
             backToMenu: () => {
                 this.setState('menu');
+            },
+            openSettings: () => {
+                this.settingsReturnState = this.state;
+                this.setState('settings');
+            },
+            backFromSettings: () => {
+                this.setState(this.settingsReturnState || 'menu');
+            },
+            setDevice: device => {
+                this.inputHandler.setDevice(device);
+                this.UI.setDevice(this.inputHandler.device);
+                if (this.levelManager) this.levelManager.refreshHud();
             },
             guide: () => {
                 this.setState('guide');
@@ -143,7 +157,7 @@ class Game {
         const frameDt = Math.min((time - this.lastTime) / 1000, 0.25);
         this.lastTime = time;
 
-        this.inputHandler.consumeCode();
+        this.inputHandler.consumeCode(frameDt);
 
         if (this.state == 'playing') {
             this.accumulator += frameDt;

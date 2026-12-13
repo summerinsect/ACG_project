@@ -12,11 +12,15 @@ function el(tag, props = {}, children = []) {
 class UI {
     constructor(actions) {
         this.actions = actions;
+        this.device = actions.initialDevice || 'keyboard';
+        this.currentState = null;
+        this.selectedButton = null;
         this.levelGrid = el('div', { className: 'level-grid' });
         this.screens = {
             menu: el('div', { className: 'overlay' }, [
                 el('h1', { textContent: '门' }),
                 el('button', { textContent: '开始游戏', onclick: actions.selectLevel }),
+                el('button', { textContent: '设置', onclick: actions.openSettings }),
                 el('button', { textContent: '操作说明', onclick: actions.guide }),
             ]),
             levelSelect: el('div', { className: 'overlay' }, [
@@ -27,9 +31,26 @@ class UI {
                     el('button', { className: 'secondary', textContent: '清除进度', onclick: actions.clearProgress }),
                 ]),
             ]),
+            settings: el('div', { className: 'overlay' }, [
+                el('h2', { textContent: '设置' }),
+                el('div', { className: 'settings-label', textContent: '控制设备' }),
+                el('div', { className: 'row' }, [
+                    this.kbDeviceBtn = el('button', {
+                        textContent: '键盘与鼠标',
+                        onclick: () => actions.setDevice('keyboard'),
+                    }),
+                    this.gpDeviceBtn = el('button', {
+                        textContent: '手柄控制器',
+                        onclick: () => actions.setDevice('gamepad'),
+                    }),
+                ]),
+                this.gamepadStatusEl = el('div', { className: 'settings-hint' }),
+                el('button', { className: 'secondary', textContent: '返回', onclick: actions.backFromSettings }),
+            ]),
             paused: el('div', { className: 'overlay' }, [
                 el('h2', { textContent: '已暂停' }),
                 el('button', { textContent: '继续', onclick: actions.resume }),
+                el('button', { textContent: '设置', onclick: actions.openSettings }),
                 // this.cancelButton = el('button', { textContent: '撤销上一轮', onclick: actions.cancel }),
                 // this.retryButton = el('button', { textContent: '重试本轮', onclick: actions.retry }),
                 el('button', { textContent: '返回选关', onclick: actions.selectLevel }),
@@ -61,11 +82,111 @@ class UI {
         for (const screen of Object.values(this.screens)) {
             document.body.append(screen);
         }
+        this.setDevice(this.device);
     }
 
     show(state) {
+        this.currentState = state;
         for (const [name, screen] of Object.entries(this.screens)) {
             screen.classList.toggle('hidden', name !== state);
+        }
+        if (state === 'settings') this.refreshGamepadStatus();
+        if (this.device === 'gamepad') {
+            const defaultBtn = state === 'settings' ? this.gpDeviceBtn : (this.getSelectableButtons()[0] ?? null);
+            this.setSelected(defaultBtn);
+        } else {
+            this.setSelected(null);
+        }
+    }
+
+    setDevice(device) {
+        this.device = device;
+        this.kbDeviceBtn.classList.toggle('active-option', device === 'keyboard');
+        this.gpDeviceBtn.classList.toggle('active-option', device === 'gamepad');
+        if (device === 'gamepad') {
+            const defaultBtn = this.currentState === 'settings' ? this.gpDeviceBtn : (this.getSelectableButtons()[0] ?? null);
+            this.setSelected(defaultBtn);
+        } else {
+            this.setSelected(null);
+        }
+    }
+
+    refreshGamepadStatus() {
+        const gps = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+        const text = gps.length
+            ? `已检测到手柄：${gps[0].id}`
+            : '未检测到手柄（连接后请按手柄任意键唤醒）';
+        if (this.gamepadStatusEl.textContent !== text) {
+            this.gamepadStatusEl.textContent = text;
+        }
+    }
+
+    getSelectableButtons() {
+        const screen = this.screens[this.currentState];
+        if (!screen || this.currentState === 'playing') return [];
+        return [...screen.querySelectorAll('button')].filter(
+            btn => !btn.disabled && !btn.classList.contains('hidden')
+        );
+    }
+
+    setSelected(btn) {
+        if (this.selectedButton) this.selectedButton.classList.remove('selected');
+        this.selectedButton = this.device === 'gamepad' ? btn : null;
+        if (this.selectedButton) {
+            this.selectedButton.classList.add('selected');
+            this.selectedButton.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    moveSelection(dx, dy) {
+        if (this.device !== 'gamepad') return;
+        const buttons = this.getSelectableButtons();
+        if (!buttons.length) return;
+        if (!buttons.includes(this.selectedButton)) {
+            this.setSelected(buttons[0]);
+            return;
+        }
+        const cur = this.selectedButton.getBoundingClientRect();
+        const cx = cur.left + cur.width / 2, cy = cur.top + cur.height / 2;
+        let best = null, bestScore = Infinity;
+
+        for (const btn of buttons) {
+            if (btn === this.selectedButton) continue;
+            const r = btn.getBoundingClientRect();
+            const vx = (r.left + r.width / 2) - cx;
+            const vy = (r.top + r.height / 2) - cy;
+
+            if (dx !== 0) {
+                if (Math.abs(vy) < cur.height * 0.75 && vx * dx > 4) {
+                    const score = vx * dx;
+                    if (score < bestScore) { bestScore = score; best = btn; }
+                }
+            } else if (dy !== 0) {
+                if (vy * dy > cur.height * 0.5) {
+                    const score = (vy * dy) * 4 + Math.abs(vx);
+                    if (score < bestScore) { bestScore = score; best = btn; }
+                }
+            }
+        }
+        if (best) this.setSelected(best);
+    }
+
+    confirmSelection() {
+        if (this.device !== 'gamepad') return;
+        const buttons = this.getSelectableButtons();
+        if (!buttons.length) return;
+        const target = buttons.includes(this.selectedButton) ? this.selectedButton : buttons[0];
+        target.click();
+    }
+
+    cancelSelection() {
+        if (this.device !== 'gamepad') return;
+        if (this.currentState === 'levelSelect' || this.currentState === 'guide') {
+            this.actions.backToMenu();
+        } else if (this.currentState === 'settings') {
+            this.actions.backFromSettings();
+        } else if (this.currentState === 'paused') {
+            this.actions.resume();
         }
     }
 
@@ -97,6 +218,6 @@ class UI {
     setHudText(text, id) {
         this.screens.playing.textContent = text;
     }
-} 
+}
 
 export { UI };
