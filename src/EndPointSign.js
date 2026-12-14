@@ -7,7 +7,7 @@ class EndPointSign {
         this.loadModel();
         this.root.position.set(
             this.levelManager.platformInfo[this.levelManager.endPoint.i].x + this.levelManager.endPoint.x,
-            Layout.platformThickness / 2,
+            1, // 临时占位
             this.levelManager.platformInfo[this.levelManager.endPoint.i].z + this.levelManager.endPoint.z
         );
         this.root.rotation.y = this.levelManager.endPoint.facing;

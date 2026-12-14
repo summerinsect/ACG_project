@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Layout, MeshAttributes, KeyMesh } from './constant.js'
+import { Layout } from './constant.js'
 
 const wrapAngle = a => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 
@@ -18,17 +18,7 @@ class Key{
     }
 
     loadModel() {
-        this.root = new THREE.Group();
-        const mesh1 = new THREE.Mesh(KeyMesh.geometry1, KeyMesh.material);
-        const mesh2 = new THREE.Mesh(KeyMesh.geometry2, KeyMesh.material);
-        const mesh3 = new THREE.Mesh(KeyMesh.geometry3, KeyMesh.material);
-        const mesh4 = new THREE.Mesh(KeyMesh.geometry3, KeyMesh.material);
-        mesh1.position.set(0, 0.5, 0);
-        mesh1.rotation.set(0, 0, Math.PI / 2);
-        mesh2.position.set(0, 0.2, 0);
-        mesh3.position.set(0, 0.2, 0.05);
-        mesh4.position.set(0, 0.1, 0.05);
-        this.root.add(mesh1, mesh2, mesh3, mesh4);
+        this.root = this.game.assets.key.clone();
         this.levelManager.levelRoot.add(this.root);
     }
 
@@ -36,7 +26,7 @@ class Key{
         const info = this.levelManager.keyInfo[this.index];
         this.root.position.set(
             this.levelManager.platformInfo[info.i].x + info.x,
-            Layout.platformThickness / 2 + Layout.keyHeight,
+            Layout.keyHeight,
             this.levelManager.platformInfo[info.i].z + info.z
         );
         this.root.rotation.y = 0;

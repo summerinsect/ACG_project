@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Layout, MeshAttributes } from './constant.js'
+import { Layout, Color } from './constant.js'
 
 function distToSegment(p, a, b) { // p, a, b: Vector3
 	const px = p.x, pz = p.z, ax = a.x, az = a.z, bx = b.x, bz = b.z;
@@ -20,55 +20,35 @@ class Door{
 		this.index = index;
 		const info = levelManager.doorInfo[index];
 		const road = levelManager.roads[info.i];
+		const offset = (Layout.platformInterval - Layout.platformSize) / 2;
 		this.pressurePlateIndex = info.p;
 		this.openByKey = (info.p == -1);
-		const doorMaterial = (info.p == -1 ? MeshAttributes.keyMaterial : MeshAttributes.pressurePlateMaterials[info.p]);
 		{
 			if (road.direction == 'z') {
-				this.leftDoorRoot = new THREE.Group();
-				levelManager.levelRoot.add(this.leftDoorRoot);
-				this.leftDoorRoot.position.set(
-					road.mesh.position.x - Layout.roadSize / 2,
-					Layout.doorHeight / 2 + Layout.platformThickness / 2,
-					road.mesh.position.z + info.d * (Layout.platformInterval - Layout.platformSize) / 2
+				this.mesh = this.game.assets.door.clone();
+				this.mesh.position.set(
+					road.mesh.position.x,
+					0,
+					road.mesh.position.z + info.d * offset
 				);
-				this.leftDoor = new THREE.Mesh(MeshAttributes.doorGeometryZ, doorMaterial);
-				this.leftDoorRoot.add(this.leftDoor);
-				this.leftDoor.position.set(Layout.roadSize / 4, 0, 0);
-				this.rightDoorRoot = new THREE.Group();
-				levelManager.levelRoot.add(this.rightDoorRoot);
-				this.rightDoorRoot.position.set(
-					road.mesh.position.x + Layout.roadSize / 2,
-					Layout.doorHeight / 2 + Layout.platformThickness / 2,
-					road.mesh.position.z + info.d * (Layout.platformInterval - Layout.platformSize) / 2
-				);
-				this.rightDoor = new THREE.Mesh(MeshAttributes.doorGeometryZ, doorMaterial);
-				this.rightDoorRoot.add(this.rightDoor);
-				this.rightDoor.position.set(-Layout.roadSize / 4, 0, 0);
+				this.mesh.rotateY(Math.PI / 2);
+				this.leftDoorRoot = this.mesh.getObjectByName('左门');
+				this.rightDoorRoot = this.mesh.getObjectByName('右门');
+				levelManager.levelRoot.add(this.mesh);
 			}
 			else { // road.direction == 'x'
-				this.leftDoorRoot = new THREE.Group();
-				levelManager.levelRoot.add(this.leftDoorRoot);
-				this.leftDoorRoot.position.set(
-					road.mesh.position.x + info.d * (Layout.platformInterval - Layout.platformSize) / 2,
-					Layout.doorHeight / 2 + Layout.platformThickness / 2,
-					road.mesh.position.z - Layout.roadSize / 2
+				this.mesh = this.game.assets.door.clone();
+				this.mesh.position.set(
+					road.mesh.position.x + info.d * offset,
+					0,
+					road.mesh.position.z
 				);
-				this.leftDoor = new THREE.Mesh(MeshAttributes.doorGeometryX, doorMaterial);
-				this.leftDoorRoot.add(this.leftDoor);
-				this.leftDoor.position.set(0, 0, Layout.roadSize / 4);
-				this.rightDoorRoot = new THREE.Group();
-				levelManager.levelRoot.add(this.rightDoorRoot);
-				this.rightDoorRoot.position.set(
-					road.mesh.position.x + info.d * (Layout.platformInterval - Layout.platformSize) / 2,
-					Layout.doorHeight / 2 + Layout.platformThickness / 2,
-					road.mesh.position.z + Layout.roadSize / 2
-				);
-				this.rightDoor = new THREE.Mesh(MeshAttributes.doorGeometryX, doorMaterial);
-				this.rightDoorRoot.add(this.rightDoor);
-				this.rightDoor.position.set(0, 0, -Layout.roadSize / 4);
+				this.leftDoorRoot = this.mesh.getObjectByName('左门');
+				this.rightDoorRoot = this.mesh.getObjectByName('右门');
+				levelManager.levelRoot.add(this.mesh);
 			}
 		} // 创建门板
+		this.setColor(this.pressurePlateIndex);
 		this.opening = false;
 		this.rotateSpeed = Math.PI;
 		this.prevAngle = 0;
@@ -80,6 +60,23 @@ class Door{
 			const roadPos = road.mesh.position, doorPos = this.leftDoorRoot.position;
             this.angleSign = (ox * (roadPos.x - doorPos.x) + oz * (roadPos.z - doorPos.z) > 0 ? 1 : -1);
 		}
+	}
+
+	setColor(index) {
+		const color = index == -1 ? Color.key : Color.pressurePlate[index];
+		const baseColor = new THREE.Color(color);
+		const darkColor = baseColor.clone().offsetHSL(0, 0.05, -0.12);
+		this.mesh.traverse((child) => {
+			if (child.isMesh && child.material?.name.includes('蓝色')) {
+				child.material = child.material.clone();
+				if (child.material.name == '蓝色') {
+					child.material.color.copy(baseColor);
+				}
+				else { // 深蓝色
+					child.material.color.copy(darkColor);
+				}
+			}
+		});
 	}
 
 	prepareRound() {

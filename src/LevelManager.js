@@ -7,7 +7,6 @@ import { Key } from './Key.js'
 import { Player } from './Player.js'
 import { Agent } from './Agent.js'
 import { EndPointSign } from './EndPointSign.js'
-import { checkLevelData } from './CheckData.js'
 
 class LevelManager {
     constructor(game, levelId) {
@@ -36,7 +35,6 @@ class LevelManager {
 
     loadLevelData(levelId) {
         this.levelData = this.game.levels[levelId].data;
-        checkLevelData(this.levelData, `Level${levelId}`);
         this.levelName = this.levelData.levelName;
         this.maxAgent = this.levelData.maxAgent;
         this.maxRoundTime = this.levelData.maxRoundTime;

@@ -1,12 +1,12 @@
 export default {
-    levelName: "测试关卡 9",
+    levelName: "测试关卡 3",
     maxAgent: 2,
     maxRoundTime: 30,
-    // 坐标 (x, z) 必须是 5 的整数倍
+    // 坐标 (x, z) 必须是 platformInterval 的整数倍
     platformInfo: [
         { x: 0, z: 0 },
-        { x: 0, z: -5 },
-        { x: 5, z: 0 },
+        { x: 0, z: -7 },
+        { x: 7, z: 0 },
     ],
     // u 和 v 是 platform 的索引，要求 u 和 v 在 x 方向或 z 方向上坐标相同
     // c 是 road 数目，允许 1 或 2 两种取值（也许之后会增加）
@@ -32,9 +32,9 @@ export default {
     // i 是出生点/终点所在 platform 的索引，x 和 z 是其相对 platform 的坐标
     // 每一轮的出生点不同，避免重叠
     startPoint: [
-        { i: 0, x: 0, z: 1, facing: Math.PI },
-        { i: 0, x: -0.5, z: 1, facing: Math.PI },
-        { i: 0, x: 0.5, z: 1, facing: Math.PI },
+        { i: 0, x: 0, z: 1.6, facing: Math.PI },
+        { i: 0, x: -1, z: 1.6, facing: Math.PI },
+        { i: 0, x: 1, z: 1.6, facing: Math.PI },
     ],
     endPoint: { i: 1, x: 0, z: 0, facing: Math.PI / 2 },
 };

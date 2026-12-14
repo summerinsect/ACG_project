@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Layout, MeshAttributes } from './constant.js'
+import { Layout, Color } from './constant.js'
 
 class PressurePlate{
     constructor(levelManager, index) {
@@ -8,11 +8,29 @@ class PressurePlate{
         this.index = index;
         const info = levelManager.pressurePlateInfo[index];
         const platform = levelManager.platforms[info.i];
-        this.mesh = new THREE.Mesh(MeshAttributes.pressurePlateGeometry, MeshAttributes.pressurePlateMaterials[index]);
-        this.mesh.position.set(platform.mesh.position.x + info.x, Layout.platformThickness / 2 + Layout.pressurePlateThickness / 2, platform.mesh.position.z + info.z);
+        this.mesh = levelManager.game.assets.pressurePlate.clone();
+        this.setColor(index);
+        this.mesh.position.set(platform.mesh.position.x + info.x, 0, platform.mesh.position.z + info.z);
         levelManager.levelRoot.add(this.mesh);
         this.worldPos = new THREE.Vector3(this.mesh.position.x, this.mesh.position.y, this.mesh.position.z);
         this.pressing = false;
+    }
+
+    setColor(index) {
+        const color = index == -1 ? Color.key : Color.pressurePlate[index];
+        const baseColor = new THREE.Color(color);
+        const lightColor = baseColor.clone().offsetHSL(0, -0.08, 0.16);
+        this.mesh.traverse((child) => {
+            if (child.isMesh && child.material?.name.includes('蓝色')) {
+                child.material = child.material.clone();
+                if (child.material.name == '蓝色') {
+                    child.material.color.copy(baseColor);
+                }
+                else { // 浅蓝色
+                    child.material.color.copy(lightColor);
+                }
+            }
+        });
     }
 
     prepareRound() {
