@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { Layout, MeshAttributes } from './constant.js'
-import { PressurePlate } from './PressurePlate.js'
+import { Layout } from './constant.js';
+import { PressurePlate } from './PressurePlate.js';
 
 class Platform{
     constructor(levelManager, index) {
-        this.mesh = new THREE.Mesh(MeshAttributes.platformGeometry, MeshAttributes.platformMaterial);
+        this.mesh = levelManager.game.assets.platform.clone();
         this.mesh.position.set(levelManager.platformInfo[index].x, 0, levelManager.platformInfo[index].z);
         levelManager.levelRoot.add(this.mesh);
     }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Layout, MeshAttributes } from './constant.js'
+import { Layout } from './constant.js'
 
 class Road{
 
@@ -10,12 +10,13 @@ class Road{
         const pv = levelManager.platformInfo[info.v];
         if (pu.x == pv.x) {
             this.direction = 'z';
-            this.mesh = new THREE.Mesh(MeshAttributes.roadGeometryZ, MeshAttributes.roadMaterial);
+            this.mesh = levelManager.game.assets.road.clone();
+            this.mesh.rotation.set(0, Math.PI / 2, 0);
             this.mesh.position.set(pu.x + offset * Layout.roadOffset, 0, (pu.z + pv.z) / 2);
         }
         else if (pu.z == pv.z) {
             this.direction = 'x';
-            this.mesh = new THREE.Mesh(MeshAttributes.roadGeometryX, MeshAttributes.roadMaterial);
+            this.mesh = levelManager.game.assets.road.clone();
             this.mesh.position.set((pu.x + pv.x) / 2, 0, pu.z + offset * Layout.roadOffset);
         }
         else {

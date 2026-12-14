@@ -1,8 +1,9 @@
-import * as THREE from 'three'
-import { LevelManager } from './LevelManager.js'
-import { FollowCamera } from './FollowCamera.js'
-import { InputHandler } from './InputHandler.js'
-import { UI } from './UI.js'
+import * as THREE from 'three';
+import { AssetsManager } from './AssetsManager.js';
+import { LevelManager } from './LevelManager.js';
+import { FollowCamera } from './FollowCamera.js';
+import { InputHandler } from './InputHandler.js';
+import { UI } from './UI.js';
 import { loadProgress, saveProgress, clearProgress } from './ProgressManager.js';
 
 const levelModules = import.meta.glob('./Levels/Level*.js', { eager: true, import: 'default' });
@@ -16,6 +17,9 @@ class Game {
     constructor() {
         const container = document.createElement('div');
         document.body.appendChild(container);
+
+        this.assets = null;
+        this.assetsManager = new AssetsManager(this);
 
         this.followCamera = new FollowCamera();
         this.camera = this.followCamera.camera;

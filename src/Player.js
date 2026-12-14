@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Layout, MeshAttributes, PlayerMesh } from './constant.js'
+import { Layout } from './constant.js'
 
 const wrapAngle = a => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 
@@ -18,16 +18,7 @@ class Player {
     }
 
     load() {
-        // 先用一个简单的模型代替
-        this.root = new THREE.Group();
-        const head = new THREE.Mesh(PlayerMesh.headGeometry, PlayerMesh.headMaterial);
-        const body = new THREE.Mesh(PlayerMesh.bodyGeometry, PlayerMesh.bodyMaterial);
-        const nose = new THREE.Mesh(PlayerMesh.noseGeometry, PlayerMesh.noseMaterial);
-        this.root.position.y = Layout.platformThickness / 2;
-        head.position.set(0, 0.67, 0);
-        body.position.set(0, 0.3, 0);
-        nose.position.set(0, 0.67, 0.17);
-        this.root.add(head, body, nose);
+        this.root = this.game.assets.snowman.clone();
         this.levelManager.levelRoot.add(this.root);
     }
 
