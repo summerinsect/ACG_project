@@ -91,8 +91,8 @@ class LevelManager {
     setHudTextWhenPreparing() {
         const isGp = this.game.inputHandler.device === 'gamepad';
         this.game.UI.setHudText(isGp
-            ? "按 X 开始本回合\n按 Y 撤销上一回合\n按 Start 暂停\n"
-            : "按 R 开始本回合\n按 T 撤销上一回合\n"
+            ? `当前回合：${this.round + 1}/${this.maxAgent + 1}\n按 X 开始本回合\n按 Y 撤销上一回合\n按 Start 暂停\n`
+            : `当前回合：${this.round + 1}/${this.maxAgent + 1}\n按 R 开始本回合\n按 T 撤销上一回合\n`
         );
     }
 
@@ -100,6 +100,7 @@ class LevelManager {
         const remainingTime = this.maxRoundTime * 60 - this.tickCount;
         const isGp = this.game.inputHandler.device === 'gamepad';
         let text = `${Math.floor(remainingTime / 60)}:${Math.floor(remainingTime % 60 / 60 * 100)}\n`;
+        text += `当前回合：${this.round + 1}/${this.maxAgent + 1}\n`;
         if (isGp) {
             text += '左摇杆/十字键 移动\n右摇杆 移动视角\n按 Start 暂停\n按 B 结束本回合\n按 Y 重试本回合\n';
             if (this.canPickSomeKey) text += '按 A 拾取钥匙\n';
@@ -148,8 +149,8 @@ class LevelManager {
             // 不管如何进入这一轮，都必须有足够的录像
             console.error(`invalid round ${round}, only ${this.recordedStates.length} recorded states available`);
         }
-        this.setHudTextWhenPreparing();
         this.round = round;
+        this.setHudTextWhenPreparing();
         this.recording = false;
         this.tickCount = 0;
         this.statesThisRound = {
