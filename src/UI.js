@@ -114,6 +114,7 @@ class UI {
 
     setDevice(device) {
         this.device = device;
+        document.body.classList.toggle('input-gamepad', device === 'gamepad');
         this.kbDeviceBtn.classList.toggle('active-option', device === 'keyboard');
         this.gpDeviceBtn.classList.toggle('active-option', device === 'gamepad');
         if (device === 'gamepad') {
