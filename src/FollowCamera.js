@@ -21,7 +21,7 @@ class FollowCamera {
         this.smoothTarget = new THREE.Vector3();
         this.initialized = false;
         this.manualCooldown = 0;
-        this.mouseSensitivity = 0.002;
+        this.mouseSensitivity = 0.0014;
     }
 
     resize() {

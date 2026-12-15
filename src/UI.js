@@ -47,12 +47,12 @@ class UI {
         this.levelGrid = el('div', { className: 'level-grid' });
         this.guideControlsEl = el('div', { className: 'guide-controls' });
 
-        // HUD 三区：左上状态卡 / 右上快捷键 / 底部动态主提示
+        // HUD 三区：左上状态卡 / 右上极简暂停角标 / 底部按状态动态引导
         this.hudLevelEl = el('div', { className: 'hud-level-name' });
         this.hudRoundsEl = el('div', { className: 'hud-rounds' });
         this.hudTimerEl = el('div', { className: 'hud-timer' });
         this.hudKeysEl = el('div', { className: 'hud-keys hidden' });
-        this.hudKeysBarEl = el('div', { className: 'hud-keys-bar' });
+        this.hudPauseHintEl = el('div', { className: 'hud-pause-hint' });
         this.hudPromptEl = el('div', { className: 'hud-prompt hidden' });
 
         const hudLayer = el('div', { className: 'hud-layer' }, [
@@ -64,7 +64,7 @@ class UI {
                     this.hudKeysEl,
                 ]),
             ]),
-            this.hudKeysBarEl,
+            this.hudPauseHintEl,
             this.hudPromptEl,
         ]);
 
@@ -307,7 +307,6 @@ class UI {
                 icon.innerHTML = SNOWMAN_SVG;
                 items.push(icon);
             }
-            items.push(el('span', { className: 'hud-round-label', textContent: `${round + 1}/${totalRounds}` }));
             this.hudRoundsEl.replaceChildren(...items);
         }
 
@@ -329,29 +328,15 @@ class UI {
             }
         }
 
-        // 右上角：当前阶段极简快捷键条
+        // 右上角：仅保留极简暂停角标
         const d = this.device;
-        const canCancel = !recording && round > 0;
-        const keysBarKey = `${d}|${recording}|${canCancel}`;
-        if (this.lastHudCache.keysBar !== keysBarKey) {
-            this.lastHudCache.keysBar = keysBarKey;
-            const chips = recording
-                ? [
-                    keyChip(getKeyLabel('move', d), '移动'),
-                    keyChip(getKeyLabel('look', d), '视角'),
-                    keyChip(getKeyLabel('endRound', d), '结束本轮'),
-                    keyChip(getKeyLabel('rewind', d), '重试'),
-                    keyChip(getKeyLabel('pause', d), '暂停'),
-                ]
-                : [
-                    keyChip(getKeyLabel('primary', d), '开始回合'),
-                    ...(canCancel ? [keyChip(getKeyLabel('rewind', d), '撤销上轮')] : []),
-                    keyChip(getKeyLabel('pause', d), '暂停'),
-                ];
-            this.hudKeysBarEl.replaceChildren(...chips);
+        if (this.lastHudCache.keysBar !== d) {
+            this.lastHudCache.keysBar = d;
+            this.hudPauseHintEl.replaceChildren(keyChip(getKeyLabel('pause', d), '暂停'));
         }
 
-        // 底部居中：动态焦点提示
+        // 底部居中：完全按当前状态只展示必要引导
+        const canCancel = !recording && round > 0;
         const promptKey = `${d}|${recording}|${canCancel}|${Boolean(canPickKey)}|${Boolean(canOpenDoor)}|${Boolean(pointerLocked)}`;
         if (this.lastHudCache.prompt !== promptKey) {
             this.lastHudCache.prompt = promptKey;
@@ -360,22 +345,23 @@ class UI {
                 const nodes = [keyChip(getKeyLabel('primary', d), '开始本回合')];
                 if (canCancel) nodes.push(keyChip(getKeyLabel('rewind', d), '撤销上一回合'));
                 this.hudPromptEl.replaceChildren(...nodes);
-                this.hudPromptEl.classList.remove('hidden');
             } else if (canPickKey) {
                 this.hudPromptEl.replaceChildren(keyChip(getKeyLabel('primary', d), '拾取钥匙'));
                 this.hudPromptEl.classList.add('accent');
-                this.hudPromptEl.classList.remove('hidden');
             } else if (canOpenDoor) {
                 this.hudPromptEl.replaceChildren(keyChip(getKeyLabel('primary', d), '开门'));
                 this.hudPromptEl.classList.add('accent');
-                this.hudPromptEl.classList.remove('hidden');
             } else if (d === 'keyboard' && !pointerLocked) {
                 this.hudPromptEl.replaceChildren(el('span', { textContent: '点击画面控制视角' }));
                 this.hudPromptEl.classList.add('subtle');
-                this.hudPromptEl.classList.remove('hidden');
             } else {
-                this.hudPromptEl.classList.add('hidden');
+                this.hudPromptEl.replaceChildren(
+                    keyChip(getKeyLabel('endRound', d), '结束本轮'),
+                    keyChip(getKeyLabel('rewind', d), '重试'),
+                );
+                this.hudPromptEl.classList.add('subtle');
             }
+            this.hudPromptEl.classList.remove('hidden');
         }
     }
 }
