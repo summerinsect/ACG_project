@@ -85,37 +85,26 @@ class LevelManager {
             const agent = new Agent(this, i);
             this.agents.push(agent);
         }
-        this.setHudTextWhenPreparing();
+        this.refreshHud();
         this.game.followCamera.reset(this.player.target, this.player.state.facing);
     }
 
-    setHudTextWhenPreparing() {
-        const isGp = this.game.inputHandler.device === 'gamepad';
-        this.game.UI.setHudText(isGp
-            ? "按 X 开始本回合\n按 Y 撤销上一回合\n按 Start 暂停\n"
-            : "按 R 开始本回合\n按 T 撤销上一回合\n"
-        );
-    }
-
-    setHudTextWhenRecording() {
-        const remainingTime = this.maxRoundTime * 60 - this.tickCount;
-        const isGp = this.game.inputHandler.device === 'gamepad';
-        let text = `${Math.floor(remainingTime / 60)}:${Math.floor(remainingTime % 60 / 60 * 100)}\n`;
-        if (isGp) {
-            text += '左摇杆/十字键 移动\n右摇杆 移动视角\n按 Start 暂停\n按 B 结束本回合\n按 Y 重试本回合\n';
-            if (this.canPickSomeKey) text += '按 A 拾取钥匙\n';
-            if (this.canOpenSomeDoor) text += '按 A 开门\n';
-        } else {
-            text += 'W A S D 移动\n按 P 暂停\n按 E 结束本回合\n按 T 重试本回合\n';
-            if (this.canPickSomeKey) text += '按 F 拾取钥匙\n';
-            if (this.canOpenSomeDoor) text += '按 F 开门\n';
-        }
-        this.game.UI.setHudText(text);
-    }
-
     refreshHud() {
-        if (this.recording) this.setHudTextWhenRecording();
-        else this.setHudTextWhenPreparing();
+        const remainingTicks = this.recording
+            ? Math.max(0, this.maxRoundTime * 60 - this.tickCount)
+            : this.maxRoundTime * 60;
+        this.game.UI.updateHud({
+            levelName: this.levelName,
+            round: this.round,
+            totalRounds: this.maxAgent + 1,
+            recording: this.recording,
+            remainingSec: remainingTicks / 60,
+            keyCount: this.player.keyCount,
+            hasKeys: this.keyInfo.length > 0,
+            canPickKey: Boolean(this.canPickSomeKey),
+            canOpenDoor: Boolean(this.canOpenSomeDoor),
+            pointerLocked: this.game.inputHandler.isPointerLocked,
+        });
     }
 
     tick() {
@@ -131,7 +120,7 @@ class LevelManager {
             this.agents.forEach(agent => { agent.tick(); });
             this.pressurePlates.forEach(pressurePlate => { pressurePlate.tick(); });
             this.keys.forEach(key => { key.tick(); });
-            this.setHudTextWhenRecording();
+            this.refreshHud();
             this.winCheck();
         }
     }
@@ -160,10 +149,11 @@ class LevelManager {
             // 不管如何进入这一轮，都必须有足够的录像
             console.error(`invalid round ${round}, only ${this.recordedStates.length} recorded states available`);
         }
-        this.setHudTextWhenPreparing();
         this.round = round;
         this.recording = false;
         this.tickCount = 0;
+        this.canPickSomeKey = false;
+        this.canOpenSomeDoor = false;
         this.statesThisRound = {
             playerStates: [],
             openDoor: [],
@@ -183,6 +173,7 @@ class LevelManager {
         for (let i = 0; i < this.round; i++) {
             this.agents[i].setStates(this.recordedStates[i]);
         }
+        this.refreshHud();
     }
 
     resetLevel() {
@@ -206,11 +197,11 @@ class LevelManager {
     startRound() {
         if (this.recording) return;
         this.game.audio.playSfx('roundStart');
-        this.setHudTextWhenRecording();
         this.recording = true;
         for (let i = 0; i < this.round; i++) {
             this.agents[i].valid = true;
         }
+        this.refreshHud();
     }
 
     endRound() {

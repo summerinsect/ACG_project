@@ -89,11 +89,6 @@ class Game {
             backFromSettings: () => {
                 this.setState(this.settingsReturnState || 'menu');
             },
-            setDevice: device => {
-                this.inputHandler.setDevice(device);
-                this.UI.setDevice(this.inputHandler.device);
-                if (this.levelManager) this.levelManager.refreshHud();
-            },
             guide: () => {
                 this.setState('guide');
             },
@@ -107,6 +102,7 @@ class Game {
                 this.levelManager = new LevelManager(this, index);
                 this.levelManager.initLevel();
                 this.setState('playing');
+                this.inputHandler.requestPointerLock();
             },
             restart: () => {
                 this.UI.actions.startLevel(this.currentIndex);
@@ -128,13 +124,26 @@ class Game {
             retry: () => {
                 this.levelManager.retryThisRound(true);
                 this.setState('playing');
+                this.inputHandler.requestPointerLock();
             },
-            cancel: () => { this.levelManager.cancelLastRound(); this.setState('playing'); },
-            resume: () => { this.setState('playing'); },
+            cancel: () => {
+                this.levelManager.cancelLastRound();
+                this.setState('playing');
+                this.inputHandler.requestPointerLock();
+            },
+            resume: () => {
+                this.setState('playing');
+                this.inputHandler.requestPointerLock();
+            },
             quit: () => { this.levelManager.prepareRound(0); this.setState('menu'); },
         });
         this.state = 'menu';
         this.UI.show(this.state);
+    }
+
+    onDeviceChange(device) {
+        if (this.UI) this.UI.setDevice(device);
+        if (this.levelManager) this.levelManager.refreshHud();
     }
 
     loadNewLevel(levelId) {
@@ -160,8 +169,11 @@ class Game {
             this.levelManager = null;
         }
 
-        if (document.pointerLockElement == this.canvas) {
-            document.exitPointerLock();
+        if (next === 'playing') {
+            document.activeElement?.blur?.();
+            if (this.levelManager) this.levelManager.refreshHud();
+        } else {
+            this.inputHandler.exitPointerLock();
         }
     }
 
