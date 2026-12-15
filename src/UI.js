@@ -45,6 +45,11 @@ class UI {
                     }),
                 ]),
                 this.gamepadStatusEl = el('div', { className: 'settings-hint' }),
+                el('div', { className: 'settings-label', textContent: '声音' }),
+                el('div', { className: 'row' }, [
+                    this.bgmBtn = el('button', { onclick: actions.toggleBgm }),
+                    this.sfxBtn = el('button', { onclick: actions.toggleSfx }),
+                ]),
                 el('button', { className: 'secondary', textContent: '返回', onclick: actions.backFromSettings }),
             ]),
             paused: el('div', { className: 'overlay' }, [
@@ -82,6 +87,7 @@ class UI {
         for (const screen of Object.values(this.screens)) {
             document.body.append(screen);
         }
+        this.setAudioState(actions.initialBgm ?? true, actions.initialSfx ?? true);
         this.setDevice(this.device);
     }
 
@@ -97,6 +103,13 @@ class UI {
         } else {
             this.setSelected(null);
         }
+    }
+
+    setAudioState(bgmEnabled, sfxEnabled) {
+        this.bgmBtn.textContent = `音乐：${bgmEnabled ? '开' : '关'}`;
+        this.bgmBtn.classList.toggle('active-option', bgmEnabled);
+        this.sfxBtn.textContent = `音效：${sfxEnabled ? '开' : '关'}`;
+        this.sfxBtn.classList.toggle('active-option', sfxEnabled);
     }
 
     setDevice(device) {
