@@ -137,10 +137,20 @@ class LevelManager {
 
     update(alpha) {
         if (!this.recording) return;
+        this.pressurePlates.forEach(pressurePlate => { pressurePlate.update(alpha); });
         this.player.update(alpha);
         this.doors.forEach(door => { door.update(alpha); });
         this.agents.forEach(agent => { agent.update(alpha); });
         this.keys.forEach(key => { key.update(alpha); });
+    }
+
+    getGroundHeight(x, z) {
+        let height = 0;
+        for (const plate of this.pressurePlates) {
+            const h = plate.getSurfaceHeight(x, z);
+            if (h > height) height = h;
+        }
+        return height;
     }
 
 
@@ -161,10 +171,10 @@ class LevelManager {
         while (this.recordedStates.length > this.round) {
             this.recordedStates.pop();
         }
-        // 设置场景中所有物体的静态状态
+        // 设置场景中所有物体的静态状态（先重置压力板高度，再归位玩家与分身）
+        this.pressurePlates.forEach(pressurePlate => { pressurePlate.prepareRound(); });
         this.player.prepareRound();
         this.doors.forEach(door => { door.prepareRound(); });
-        this.pressurePlates.forEach(pressurePlate => { pressurePlate.prepareRound(); });
         this.keys.forEach(key => { key.prepareRound(); });
         this.agents.forEach(agent => { agent.prepareRound(); });
         // 设置 agent 的录像

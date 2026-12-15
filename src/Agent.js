@@ -62,6 +62,7 @@ class Agent {
         const z = this.prevState.z * (1 - alpha) + this.state.z * alpha;
         const facing = this.prevState.facing + wrapAngle(this.state.facing - this.prevState.facing) * alpha;
         this.root.position.x = x;
+        this.root.position.y = this.levelManager.getGroundHeight(x, z);
         this.root.position.z = z;
         this.root.rotation.y = wrapAngle(facing);
     }
