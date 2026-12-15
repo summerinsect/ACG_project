@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AssetsManager } from './AssetsManager.js';
+import { AudioManager } from './AudioManager.js';
 import { LevelManager } from './LevelManager.js';
 import { FollowCamera } from './FollowCamera.js';
 import { InputHandler } from './InputHandler.js';
@@ -20,6 +21,7 @@ class Game {
 
         this.assets = null;
         this.assetsManager = new AssetsManager(this);
+        this.audio = new AudioManager();
 
         this.followCamera = new FollowCamera();
         this.camera = this.followCamera.camera;
@@ -63,6 +65,16 @@ class Game {
         this.settingsReturnState = 'menu';
         this.UI = new UI({
             initialDevice: this.inputHandler.device,
+            initialBgm: this.audio.bgmEnabled,
+            initialSfx: this.audio.sfxEnabled,
+            toggleBgm: () => {
+                this.audio.setBgmEnabled(!this.audio.bgmEnabled);
+                this.UI.setAudioState(this.audio.bgmEnabled, this.audio.sfxEnabled);
+            },
+            toggleSfx: () => {
+                this.audio.setSfxEnabled(!this.audio.sfxEnabled);
+                this.UI.setAudioState(this.audio.bgmEnabled, this.audio.sfxEnabled);
+            },
             selectLevel: () => {
                 this.UI.refreshLevelSelect(levels, this.progress);
                 this.setState('levelSelect');
