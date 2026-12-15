@@ -1,7 +1,7 @@
-import * as THREE from 'three';
+import { CONTROLS } from './Controls.js';
 
-const DEVICE_STORAGE_KEY = 'replay-game-device';
 const GAMEPAD_DEADZONE = 0.15;
+const MOUSE_WAKE_THRESHOLD = 6;
 
 function applyDeadzone(x, y, deadzone = GAMEPAD_DEADZONE) {
     const len = Math.hypot(x, y);
@@ -14,43 +14,89 @@ class InputHandler {
     constructor(game) {
         this.game = game;
         this.canvas = game.renderer.domElement;
-        this.device = localStorage.getItem(DEVICE_STORAGE_KEY) === 'gamepad' ? 'gamepad' : 'keyboard';
+        this.device = 'keyboard';
         this.held = new Set();     // 当前按住的键
         this.pressed = new Set();  // 按下过但还没被消费的键
         this.gpHeld = new Set();   // 当前按住的手柄按键（用于边沿检测）
         this.gpMove = { f: 0, r: 0 };
         this.mouseDx = 0;
         this.mouseDy = 0;
+        this.isPointerLocked = false;
+        this.wasPointerLocked = false;
+
         window.addEventListener('keydown', e => {
-            if (this.device !== 'keyboard') return;
-            if (e.code === 'Tab') e.preventDefault();
-            // e.repeat 是按住不放时系统自动重复的事件，不算新的一次按下
+            this.switchDevice('keyboard');
+            if (e.code === 'Tab' || (e.code === 'Space' && this.game.state === 'playing')) {
+                e.preventDefault();
+            }
             if (!e.repeat) this.pressed.add(e.code);
             this.held.add(e.code);
         });
         window.addEventListener('keyup', e => this.held.delete(e.code));
-        // 切出窗口时收不到 keyup，不清空的话角色会一直走
         window.addEventListener('blur', () => this.held.clear());
-        // 仅键鼠模式下点击画布锁定光标
+        window.addEventListener('mousedown', () => this.switchDevice('keyboard'));
+
         this.canvas.addEventListener('click', () => {
-            if (this.device === 'keyboard') this.canvas.requestPointerLock();
+            if (this.device === 'keyboard' && this.game.state === 'playing') {
+                this.requestPointerLock();
+            }
+        });
+        document.addEventListener('pointerlockchange', () => {
+            const locked = document.pointerLockElement === this.canvas;
+            const justUnlocked = this.wasPointerLocked && !locked;
+            this.isPointerLocked = locked;
+            this.wasPointerLocked = locked;
+
+            // 鼠标锁定状态下按 Esc 会先退出锁定，此时自动进入暂停
+            if (justUnlocked && this.device === 'keyboard' && this.game.state === 'playing') {
+                this.game.setState('paused');
+                return;
+            }
+            if (this.game.state === 'playing' && this.game.levelManager) {
+                this.game.levelManager.refreshHud();
+            }
         });
         document.addEventListener('mousemove', e => {
-            if (this.device !== 'keyboard') return;
+            if (this.device !== 'keyboard') {
+                if (Math.hypot(e.movementX, e.movementY) >= MOUSE_WAKE_THRESHOLD) {
+                    this.switchDevice('keyboard');
+                }
+                return;
+            }
             if (document.pointerLockElement !== this.canvas) return;
             this.mouseDx += e.movementX;
             this.mouseDy += e.movementY;
         });
     }
 
-    setDevice(device) {
-        this.device = device === 'gamepad' ? 'gamepad' : 'keyboard';
-        try { localStorage.setItem(DEVICE_STORAGE_KEY, this.device); } catch { }
-        this.gpHeld.clear();
-        this.reset();
-        if (this.device !== 'keyboard' && document.pointerLockElement === this.canvas) {
+    requestPointerLock() {
+        if (this.device !== 'keyboard' || this.game.state !== 'playing') return;
+        if (document.pointerLockElement === this.canvas) return;
+        try {
+            const res = this.canvas.requestPointerLock?.();
+            if (res && typeof res.catch === 'function') res.catch(() => { });
+        } catch { }
+    }
+
+    exitPointerLock() {
+        this.wasPointerLocked = false;
+        if (document.pointerLockElement === this.canvas) {
             document.exitPointerLock();
         }
+    }
+
+    switchDevice(next) {
+        const target = next === 'gamepad' ? 'gamepad' : 'keyboard';
+        if (this.device === target) return;
+        this.device = target;
+        if (target === 'gamepad') {
+            this.held.clear();
+            this.exitPointerLock();
+        } else {
+            this.gpMove.f = 0;
+            this.gpMove.r = 0;
+        }
+        this.game.onDeviceChange(target);
     }
 
     isHeld(code) { return this.held.has(code); }
@@ -83,28 +129,41 @@ class InputHandler {
     pollGamepad(frameDt = 0) {
         this.gpMove.f = 0;
         this.gpMove.r = 0;
-        if (this.device !== 'gamepad' || !navigator.getGamepads) return;
+        if (!navigator.getGamepads) return;
 
         for (const gp of navigator.getGamepads()) {
             if (!gp) continue;
 
             const just = {};
+            let anyButtonPressed = false;
             for (const b of [0, 1, 2, 3, 9, 12, 13, 14, 15]) {
-                just[b] = this.checkGpEdge(`${gp.index}:b:${b}`, Boolean(gp.buttons[b]?.pressed));
+                const pressed = Boolean(gp.buttons[b]?.pressed);
+                if (pressed) anyButtonPressed = true;
+                just[b] = this.checkGpEdge(`${gp.index}:b:${b}`, pressed);
             }
             const ax = gp.axes[0] ?? 0, ay = gp.axes[1] ?? 0;
+            const rx = gp.axes[2] ?? 0, ry = gp.axes[3] ?? 0;
             const stickL = this.checkGpEdge(`${gp.index}:axL`, ax < -0.55, ax < -0.35);
             const stickR = this.checkGpEdge(`${gp.index}:axR`, ax > 0.55, ax > 0.35);
             const stickU = this.checkGpEdge(`${gp.index}:axU`, ay < -0.55, ay < -0.35);
             const stickD = this.checkGpEdge(`${gp.index}:axD`, ay > 0.55, ay > 0.35);
 
-            if (just[9]) this.pressed.add('KeyP');
+            const hasStick = Math.hypot(ax, ay) > 0.25 || Math.hypot(rx, ry) > 0.25;
+            const wasKeyboard = this.device !== 'gamepad';
+            if (anyButtonPressed || hasStick) {
+                this.switchDevice('gamepad');
+                if (wasKeyboard && this.game.state !== 'playing') continue;
+            }
+            if (this.device !== 'gamepad') continue;
+
+            if (just[CONTROLS.pause.gpButton] && (this.game.state === 'playing' || this.game.state === 'paused')) {
+                this.pressed.add(CONTROLS.pause.code);
+            }
 
             if (this.game.state === 'playing') {
-                if (just[0]) this.pressed.add('KeyF');
-                if (just[1]) this.pressed.add('KeyE');
-                if (just[2]) this.pressed.add('KeyR');
-                if (just[3]) this.pressed.add('KeyT');
+                if (just[CONTROLS.primary.gpButton]) this.pressed.add(CONTROLS.primary.code);
+                if (just[CONTROLS.endRound.gpButton]) this.pressed.add(CONTROLS.endRound.code);
+                if (just[CONTROLS.rewind.gpButton]) this.pressed.add(CONTROLS.rewind.code);
 
                 const ls = applyDeadzone(ax, ay);
                 const df = (gp.buttons[12]?.pressed ? 1 : 0) - (gp.buttons[13]?.pressed ? 1 : 0);
@@ -112,7 +171,7 @@ class InputHandler {
                 this.gpMove.f += -ls.y + df;
                 this.gpMove.r += ls.x + dr;
 
-                const rs = applyDeadzone(gp.axes[2] ?? 0, gp.axes[3] ?? 0);
+                const rs = applyDeadzone(rx, ry);
                 this.mouseDx += rs.x * 1300 * frameDt;
                 this.mouseDy += rs.y * 900 * frameDt;
             } else if (this.game.UI) {
@@ -133,46 +192,40 @@ class InputHandler {
     }
 
     consumeCode(frameDt = 0) {
-        if (this.game.UI && this.game.state === 'settings') {
-            this.game.UI.refreshGamepadStatus();
-        }
         this.pollGamepad(frameDt);
-        if (this.consume('KeyP')) {
-            if (this.game.state == 'playing') {
+
+        if (this.consume(CONTROLS.pause.code)) {
+            if (this.game.state === 'playing') {
                 this.game.setState('paused');
-            } else if (this.game.state == 'paused') {
-                this.game.setState('playing');
+            } else if (this.game.state === 'paused') {
+                this.game.UI.actions.resume();
+            } else if (this.game.state === 'settings') {
+                this.game.UI.actions.backFromSettings();
+            } else if (this.game.state === 'levelSelect' || this.game.state === 'guide') {
+                this.game.UI.actions.backToMenu();
             }
         }
-        // if (this.consume('KeyO')) {
-        //     this.game.UI.actions.win(); // 直接通关，仅供测试
-        // }
-        // if (this.consume('KeyK')) {
-        //     this.game.UI.actions.lose(); // 直接失败，仅供测试
-        // }
-        if (this.consume('KeyT')) {
-            if (this.game.state == 'playing') {
-                if (this.game.levelManager.recording == false) {
-                    this.game.levelManager.cancelLastRound();
-                }
-                else { // this.game.levelManager.recording == true;
-                    this.game.levelManager.retryThisRound();
+        if (this.consume(CONTROLS.primary.code)) {
+            if (this.game.state === 'playing') {
+                if (!this.game.levelManager.recording) {
+                    this.game.levelManager.startRound();
+                } else {
+                    this.game.levelManager.interactWithDoorAndKey();
                 }
             }
         }
-        if (this.consume('KeyR')) {
-            if (this.game.state == 'playing') {
-                this.game.levelManager.startRound();
-            }
-        }
-        if (this.consume('KeyE')) {
-            if (this.game.state == 'playing') {
+        if (this.consume(CONTROLS.endRound.code)) {
+            if (this.game.state === 'playing' && this.game.levelManager.recording) {
                 this.game.levelManager.endRound();
             }
         }
-        if (this.consume('KeyF')) {
+        if (this.consume(CONTROLS.rewind.code)) {
             if (this.game.state === 'playing') {
-                this.game.levelManager.interactWithDoorAndKey();
+                if (!this.game.levelManager.recording) {
+                    this.game.levelManager.cancelLastRound();
+                } else {
+                    this.game.levelManager.retryThisRound();
+                }
             }
         }
     }

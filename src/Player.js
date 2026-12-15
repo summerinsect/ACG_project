@@ -23,8 +23,7 @@ class Player {
     }
 
     get target() {
-        let target = new THREE.Vector3(this.root.position.x, 2, this.root.position.z);
-        return target;
+        return new THREE.Vector3(this.root.position.x, this.root.position.y + 0.85, this.root.position.z);
     }
 
     move(newX, newZ) {
@@ -86,6 +85,7 @@ class Player {
         const z = this.prevState.z * (1 - alpha) + this.state.z * alpha;
         const facing = this.prevState.facing + wrapAngle(this.state.facing - this.prevState.facing) * alpha;
         this.root.position.x = x;
+        this.root.position.y = this.levelManager.getGroundHeight(x, z);
         this.root.position.z = z;
         this.root.rotation.y = wrapAngle(facing);
     }

@@ -1,6 +1,40 @@
+import { SFX_CONFIG, playSynthSfx } from './SfxLibrary.js';
+
 const AUDIO_STORAGE_KEY = 'replay-game-audio';
 const DEFAULT_BGM_URL = `${import.meta.env.BASE_URL}audio/bgm.mp3`;
 const DEFAULT_BGM_VOLUME = 0.20;
+const DEFAULT_SFX_VOLUME = 0.90;
+const REVERB_WET_GAIN = 0.24;
+const SPATIAL_NEAR_DIST = 1.5;
+const SPATIAL_FAR_DIST = 15;
+const SPATIAL_MIN_GAIN = 0.25;
+const SPATIAL_MAX_LP_FREQ = 12000;
+const SPATIAL_MIN_LP_FREQ = 1350;
+
+// 生成柔和温暖的小音乐厅脉冲响应（与管弦乐 BGM 空间感统一）
+function createHallImpulse(ctx, duration = 0.85, decay = 2.8) {
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * duration);
+    const buffer = ctx.createBuffer(2, len, sr);
+    for (let c = 0; c < 2; c++) {
+        const data = buffer.getChannelData(c);
+        let lp = 0;
+        for (let i = 0; i < len; i++) {
+            const env = Math.pow(1 - i / len, decay);
+            const white = Math.random() * 2 - 1;
+            lp = lp * 0.72 + white * 0.28; // 一阶低通，让尾音温润不发刺
+            data[i] = lp * env;
+        }
+    }
+    return buffer;
+}
+
+// 按声源到当前玩家的水平距离计算衰减比例 [0 = 近处清晰, 1 = 远处柔和]
+function calcSpatialFactor(worldPos, listenerPos) {
+    if (!worldPos || !listenerPos) return 0;
+    const dist = Math.hypot(worldPos.x - listenerPos.x, worldPos.z - listenerPos.z);
+    return Math.max(0, Math.min(1, (dist - SPATIAL_NEAR_DIST) / (SPATIAL_FAR_DIST - SPATIAL_NEAR_DIST)));
+}
 
 function loadAudioSettings() {
     try {
@@ -16,21 +50,31 @@ function loadAudioSettings() {
 }
 
 class AudioManager {
-    constructor({ bgmUrl = DEFAULT_BGM_URL, bgmVolume = DEFAULT_BGM_VOLUME, sfxMap = {} } = {}) {
+    constructor({ bgmUrl = DEFAULT_BGM_URL, bgmVolume = DEFAULT_BGM_VOLUME, sfxVolume = DEFAULT_SFX_VOLUME, sfxMap = {} } = {}) {
         const saved = loadAudioSettings();
         this.bgmEnabled = saved.bgmEnabled;
         this.sfxEnabled = saved.sfxEnabled;
 
         this.bgmUrl = bgmUrl;
         this.bgmVolume = bgmVolume;
-        this.sfxUrls = new Map(Object.entries(sfxMap));
+        this.sfxVolume = sfxVolume;
+
+        this.sfxUrls = new Map();
+        for (const [name, cfg] of Object.entries(SFX_CONFIG)) {
+            if (cfg.url) this.sfxUrls.set(name, cfg.url);
+        }
+        for (const [name, url] of Object.entries(sfxMap)) {
+            this.sfxUrls.set(name, url);
+        }
 
         this.ctx = null;
         this.bgmGain = null;
+        this.sfxGain = null;
         this.bgmBuffer = null;
         this.bgmStartOffset = 0;
         this.bgmSource = null;
         this.sfxBuffers = new Map();
+        this.lastPlayTime = new Map();
         this.loading = false;
 
         const unlock = () => this.unlock();
@@ -56,6 +100,19 @@ class AudioManager {
             this.bgmGain = this.ctx.createGain();
             this.bgmGain.gain.value = this.bgmEnabled ? this.bgmVolume : 0;
             this.bgmGain.connect(this.ctx.destination);
+
+            this.sfxGain = this.ctx.createGain();
+            this.sfxGain.gain.value = this.sfxEnabled ? this.sfxVolume : 0;
+            this.sfxGain.connect(this.ctx.destination);
+
+            this.reverbNode = this.ctx.createConvolver();
+            this.reverbNode.buffer = createHallImpulse(this.ctx);
+            this.reverbGain = this.ctx.createGain();
+            this.reverbGain.gain.value = REVERB_WET_GAIN;
+            this.sfxGain.connect(this.reverbNode);
+            this.reverbNode.connect(this.reverbGain);
+            this.reverbGain.connect(this.ctx.destination);
+
             this.preload();
         }
         if (this.ctx.state === 'suspended') {
@@ -168,9 +225,14 @@ class AudioManager {
     setSfxEnabled(enabled) {
         this.sfxEnabled = Boolean(enabled);
         this.saveSettings();
+        if (this.ctx && this.sfxGain) {
+            const now = this.ctx.currentTime;
+            this.sfxGain.gain.cancelScheduledValues(now);
+            this.sfxGain.gain.setTargetAtTime(this.sfxEnabled ? this.sfxVolume : 0, now, 0.03);
+        }
     }
 
-    // 预留音效注册与播放接口：后续按需注册 { name: url } 并调用 playSfx(name) 即可
+    // 预留音效注册与播放接口：注册外部文件后自动优先使用外部文件，未注册时使用内置合成音兜底
     async registerSfx(name, url) {
         this.sfxUrls.set(name, url);
         if (this.ctx) {
@@ -179,20 +241,53 @@ class AudioManager {
         }
     }
 
-    playSfx(name, { volume = 0.5 } = {}) {
+    playSfx(name, { volume = 1, worldPos = null, listenerPos = null, tag = '' } = {}) {
+        if (!this.sfxEnabled) return;
         const ctx = this.ensureContext();
-        if (!ctx || !this.sfxEnabled) return;
-        const buffer = this.sfxBuffers.get(name);
-        if (!buffer) return;
+        if (!ctx) return;
+
+        const cfg = SFX_CONFIG[name] || {};
+        const cooldown = cfg.cooldown ?? 80;
+        const cooldownKey = tag ? `${name}:${tag}` : name;
+        const nowMs = performance.now();
+        const prevMs = this.lastPlayTime.get(cooldownKey) ?? -Infinity;
+        if (nowMs - prevMs < cooldown) return;
+        this.lastPlayTime.set(cooldownKey, nowMs);
+
+        const distT = calcSpatialFactor(worldPos, listenerPos);
+        const distGain = 1 - (1 - SPATIAL_MIN_GAIN) * distT;
+        const baseVol = cfg.volume ?? 0.5;
+        const finalVol = baseVol * volume * distGain;
+        if (finalVol <= 0.001) return;
+
+        const jitter = cfg.pitchJitter ?? 0;
+        const rate = jitter > 0 ? 1 + (Math.random() * 2 - 1) * jitter : 1;
 
         const gainNode = ctx.createGain();
-        gainNode.gain.value = volume;
-        gainNode.connect(ctx.destination);
+        gainNode.gain.value = finalVol;
 
-        const src = ctx.createBufferSource();
-        src.buffer = buffer;
-        src.connect(gainNode);
-        src.start(0);
+        // 远处声源叠加随距离平滑变化的空气吸收低通，近处直连保持清亮
+        if (distT > 0.08) {
+            const lp = ctx.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.value = SPATIAL_MAX_LP_FREQ * Math.pow(SPATIAL_MIN_LP_FREQ / SPATIAL_MAX_LP_FREQ, distT);
+            gainNode.connect(lp);
+            lp.connect(this.sfxGain);
+        } else {
+            gainNode.connect(this.sfxGain);
+        }
+
+        const buffer = this.sfxBuffers.get(name);
+        if (buffer) {
+            const src = ctx.createBufferSource();
+            src.buffer = buffer;
+            src.playbackRate.value = rate;
+            src.connect(gainNode);
+            src.start(0);
+            return;
+        }
+
+        playSynthSfx(ctx, gainNode, name, rate);
     }
 }
 

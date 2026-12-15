@@ -89,11 +89,6 @@ class Game {
             backFromSettings: () => {
                 this.setState(this.settingsReturnState || 'menu');
             },
-            setDevice: device => {
-                this.inputHandler.setDevice(device);
-                this.UI.setDevice(this.inputHandler.device);
-                if (this.levelManager) this.levelManager.refreshHud();
-            },
             guide: () => {
                 this.setState('guide');
             },
@@ -107,6 +102,7 @@ class Game {
                 this.levelManager = new LevelManager(this, index);
                 this.levelManager.initLevel();
                 this.setState('playing');
+                this.inputHandler.requestPointerLock();
             },
             restart: () => {
                 this.UI.actions.startLevel(this.currentIndex);
@@ -118,21 +114,36 @@ class Game {
                 this.progress.completed.add(this.levels[this.currentIndex].id);
                 saveProgress(this.progress);
                 this.UI.setNextLevelAvailable(this.currentIndex + 1 < this.levels.length);
+                this.audio.playSfx('win');
                 this.setState('win');
             },
             lose: () => {
+                this.audio.playSfx('lose');
                 this.setState('lose');
             },
             retry: () => {
-                this.levelManager.retryThisRound();
+                this.levelManager.retryThisRound(true);
                 this.setState('playing');
+                this.inputHandler.requestPointerLock();
             },
-            cancel: () => { this.levelManager.cancelLastRound(); this.setState('playing'); },
-            resume: () => { this.setState('playing'); },
+            cancel: () => {
+                this.levelManager.cancelLastRound();
+                this.setState('playing');
+                this.inputHandler.requestPointerLock();
+            },
+            resume: () => {
+                this.setState('playing');
+                this.inputHandler.requestPointerLock();
+            },
             quit: () => { this.levelManager.prepareRound(0); this.setState('menu'); },
         });
         this.state = 'menu';
         this.UI.show(this.state);
+    }
+
+    onDeviceChange(device) {
+        if (this.UI) this.UI.setDevice(device);
+        if (this.levelManager) this.levelManager.refreshHud();
     }
 
     loadNewLevel(levelId) {
@@ -158,8 +169,11 @@ class Game {
             this.levelManager = null;
         }
 
-        if (document.pointerLockElement == this.canvas) {
-            document.exitPointerLock();
+        if (next === 'playing') {
+            document.activeElement?.blur?.();
+            if (this.levelManager) this.levelManager.refreshHud();
+        } else {
+            this.inputHandler.exitPointerLock();
         }
     }
 
@@ -187,8 +201,12 @@ class Game {
             this.levelManager.update(alpha);
 
             const mouse = this.inputHandler.takeMouseDelta();
-            const target = this.levelManager.player.target;
-            this.followCamera.update(frameDt, mouse, target);
+            const player = this.levelManager.player;
+            const moveInput = this.levelManager.recording ? this.inputHandler.getMove() : { f: 0, r: 0 };
+            this.followCamera.update(frameDt, mouse, player.target, {
+                facing: player.root.rotation.y,
+                moveInput,
+            });
         }
 
         this.renderer.render(this.scene, this.camera);
