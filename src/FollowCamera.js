@@ -10,6 +10,12 @@ const POS_DAMP = 9;
 const ROT_DAMP = 22;
 const MANUAL_COOLDOWN = 1.2;
 
+// 移动微起伏与碰撞短促衰减震动参数（无 Roll 倾斜，避免第三人称晕船感）
+const BOB_FREQ = 6.5;
+const BOB_AMP_Y = 0.014;
+const TRAUMA_DECAY = 4.2;
+const SHAKE_MAX_OFFSET = 0.14;
+
 class FollowCamera {
     constructor() {
         this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
@@ -19,14 +25,33 @@ class FollowCamera {
         this.targetPitch = DEFAULT_PITCH;
         this.distance = DEFAULT_DISTANCE;
         this.smoothTarget = new THREE.Vector3();
+        this.prevTargetPos = new THREE.Vector3();
+        this._right = new THREE.Vector3();
+        this._up = new THREE.Vector3();
         this.initialized = false;
         this.manualCooldown = 0;
         this.mouseSensitivity = 0.0014;
+
+        this.bobPhase = 0;
+        this.bobWeight = 0;
+        this.trauma = 0;
+        this.shakeTime = 0;
+        this.shakeCooldowns = new Map();
     }
 
     resize() {
         this.camera.aspect = window.innerWidth / window.innerHeight;
         this.camera.updateProjectionMatrix();
+    }
+
+    addShake(amount, { tag = '', cooldownMs = 350 } = {}) {
+        if (tag) {
+            const now = performance.now();
+            const prev = this.shakeCooldowns.get(tag) ?? -Infinity;
+            if (now - prev < cooldownMs) return;
+            this.shakeCooldowns.set(tag, now);
+        }
+        this.trauma = Math.min(1, this.trauma + amount);
     }
 
     reset(target, facing = Math.PI) {
@@ -36,12 +61,15 @@ class FollowCamera {
         this.pitch = DEFAULT_PITCH;
         this.targetPitch = DEFAULT_PITCH;
         this.smoothTarget.copy(target);
+        this.prevTargetPos.copy(target);
         this.initialized = true;
         this.manualCooldown = 0;
-        this.applyTransform();
+        this.bobWeight = 0;
+        this.trauma = 0;
+        this.applyTransform(0, 0, 0);
     }
 
-    applyTransform() {
+    applyTransform(offsetX = 0, offsetY = 0) {
         const cp = Math.cos(this.pitch);
         this.camera.position.set(
             this.smoothTarget.x + this.distance * cp * Math.sin(this.yaw),
@@ -49,6 +77,13 @@ class FollowCamera {
             this.smoothTarget.z + this.distance * cp * Math.cos(this.yaw),
         );
         this.camera.lookAt(this.smoothTarget);
+
+        if (offsetX !== 0 || offsetY !== 0) {
+            this._right.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+            this._up.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
+            this.camera.position.addScaledVector(this._right, offsetX);
+            this.camera.position.addScaledVector(this._up, offsetY);
+        }
     }
 
     update(frameDt, mouse, target, { facing = null, moveInput = { f: 0, r: 0 } } = {}) {
@@ -83,7 +118,33 @@ class FollowCamera {
 
         const posAlpha = 1 - Math.exp(-frameDt * POS_DAMP);
         this.smoothTarget.lerp(target, posAlpha);
-        this.applyTransform();
+
+        // 1. 移动极轻垂直律动：仅在真实位移时生效，无左右摇摆和倾斜
+        const actualSpeed = frameDt > 1e-4
+            ? Math.hypot(target.x - this.prevTargetPos.x, target.z - this.prevTargetPos.z) / frameDt
+            : 0;
+        this.prevTargetPos.copy(target);
+        const speedNorm = Math.min(1, actualSpeed / 3.0);
+        this.bobWeight += (speedNorm - this.bobWeight) * (1 - Math.exp(-frameDt * 10));
+        if (this.bobWeight > 0.01) {
+            this.bobPhase += frameDt * BOB_FREQ * (0.6 + 0.4 * speedNorm);
+        }
+        const bobY = Math.sin(this.bobPhase * 2) * BOB_AMP_Y * this.bobWeight;
+
+        // 2. 碰撞/机关短促衰减震动：Quadratic Trauma + 高频平滑谐波，快起快收
+        let shakeX = 0, shakeY = 0;
+        if (this.trauma > 0) {
+            this.shakeTime += frameDt;
+            const intensity = this.trauma * this.trauma;
+            const t = this.shakeTime;
+            const nx = Math.sin(t * 48.3) * 0.55 + Math.sin(t * 73.1 + 1.3) * 0.30 + Math.sin(t * 109.7 + 2.7) * 0.15;
+            const ny = Math.sin(t * 53.7 + 0.8) * 0.55 + Math.sin(t * 81.3 + 2.1) * 0.30 + Math.sin(t * 117.1 + 4.0) * 0.15;
+            shakeX = nx * SHAKE_MAX_OFFSET * intensity;
+            shakeY = ny * SHAKE_MAX_OFFSET * intensity;
+            this.trauma = Math.max(0, this.trauma - frameDt * TRAUMA_DECAY);
+        }
+
+        this.applyTransform(shakeX, bobY + shakeY);
     }
 }
 

@@ -50,6 +50,8 @@ class Door{
 		} // 创建门板
 		this.setColor(this.pressurePlateIndex);
 		this.opening = false;
+		this.wasCollidingPlayer = false;
+		this.collidedInTick = false;
 		this.rotateSpeed = Math.PI;
 		this.prevAngle = 0;
 		this.currentAngle = 0;
@@ -82,6 +84,8 @@ class Door{
 	prepareRound() {
 		this.prevAngle = this.currentAngle = 0;
 		this.opening = false;
+		this.wasCollidingPlayer = false;
+		this.collidedInTick = false;
 		this.leftDoorRoot.rotation.y = 0;
 		this.rightDoorRoot.rotation.y = 0;
 	}
@@ -101,6 +105,21 @@ class Door{
 			this.currentAngle = 0;
 		}
 		this.doorPlayerCollision(this.levelManager.player);
+		if (this.collidedInTick) {
+			if (!this.wasCollidingPlayer) {
+				this.game.followCamera.addShake(0.55, { tag: 'collision', cooldownMs: 420 });
+			}
+			this.wasCollidingPlayer = true;
+		} else if (this.wasCollidingPlayer) {
+			// 分离超过滞回距离后再重置，避免贴门滑动反复触发
+			const p = new THREE.Vector3(this.player.state.x, 0, this.player.state.z);
+			const minDist = Math.min(this.distToLeftDoor(p).dist, this.distToRightDoor(p).dist);
+			if (minDist > Layout.doorThickness / 2 + Layout.playerRadius + 0.08) {
+				this.wasCollidingPlayer = false;
+			}
+		}
+		this.collidedInTick = false;
+
 		const nearKeyDoor = this.isNearClosedKeyDoor();
 		if (nearKeyDoor) {
 			if (this.player.keyCount > 0) this.levelManager.canOpenSomeDoor = true;
@@ -161,6 +180,7 @@ class Door{
 			listenerPos: this.player.state,
 			tag: `door:${this.index}`,
 		});
+		this.game.followCamera.addShake(0.38, { tag: 'unlock', cooldownMs: 250 });
 	}
 
 	openWithKeyByAgent() {
@@ -178,12 +198,14 @@ class Door{
 		const pr = Layout.playerRadius;
 		let ppos = new THREE.Vector3(this.player.state.x, 0, this.player.state.z);
         let newX = ppos.x, newZ = ppos.z;
+		let collided = false;
 		const distToLeft = this.distToLeftDoor(ppos);
 		if (distToLeft.dist + 1e-6 <= thickness / 2 + pr) {
 			const overlap = thickness / 2 + pr - distToLeft.dist;
 			const dx = ppos.x - distToLeft.point.x, dz = ppos.z - distToLeft.point.z;
 			newX += dx / distToLeft.dist * overlap;
 			newZ += dz / distToLeft.dist * overlap;
+			if (overlap > 0.002) collided = true;
 		}
 		ppos = new THREE.Vector3(newX, 0, newZ);
 		const distToRight = this.distToRightDoor(ppos);
@@ -192,6 +214,10 @@ class Door{
 			const dx = ppos.x - distToRight.point.x, dz = ppos.z - distToRight.point.z;
 			newX += dx / distToRight.dist * overlap;
 			newZ += dz / distToRight.dist * overlap;
+			if (overlap > 0.002) collided = true;
+		}
+		if (collided) {
+			this.collidedInTick = true;
 		}
 		this.player.move(newX, newZ);
 	}
