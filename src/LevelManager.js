@@ -136,6 +136,7 @@ class LevelManager {
     }
 
     update(alpha) {
+        if (!this.recording) return;
         this.player.update(alpha);
         this.doors.forEach(door => { door.update(alpha); });
         this.agents.forEach(agent => { agent.update(alpha); });
@@ -176,20 +177,23 @@ class LevelManager {
         this.prepareRound(0);
     }
 
-    retryThisRound() {
-        if (this.recording == false) return;
+    retryThisRound(force = false) {
+        if (!this.recording && !force) return;
+        this.game.audio.playSfx('roundRewind');
         this.recording = false;
         this.prepareRound(this.round);
     }
 
     cancelLastRound() {
         if (this.recording == true || this.round <= 0) return;
+        this.game.audio.playSfx('roundRewind');
         this.recording = true;
         this.prepareRound(this.round - 1);
     }
 
     startRound() {
         if (this.recording) return;
+        this.game.audio.playSfx('roundStart');
         this.setHudTextWhenRecording();
         this.recording = true;
         for (let i = 0; i < this.round; i++) {
@@ -205,6 +209,7 @@ class LevelManager {
             this.game.UI.actions.lose();
             return;
         }
+        this.game.audio.playSfx('roundEnd');
         this.prepareRound(this.round + 1);
     }
 

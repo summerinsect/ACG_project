@@ -150,10 +150,17 @@ class Door{
             tick: this.levelManager.tickCount,
             index: this.index,
         });
+		this.game.audio.playSfx('doorUnlock');
 	}
 
 	openWithKeyByAgent() {
+		if (this.opening) return;
 		this.opening = true;
+		this.game.audio.playSfx('doorUnlock', {
+			source: 'agent',
+			worldPos: this.mesh.position,
+			listenerPos: this.player.state,
+		});
 	}
 
 	doorPlayerCollision() {

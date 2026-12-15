@@ -1,6 +1,21 @@
+import { SFX_CONFIG, playSynthSfx } from './SfxLibrary.js';
+
 const AUDIO_STORAGE_KEY = 'replay-game-audio';
 const DEFAULT_BGM_URL = `${import.meta.env.BASE_URL}audio/bgm.mp3`;
 const DEFAULT_BGM_VOLUME = 0.20;
+const DEFAULT_SFX_VOLUME = 0.85;
+const AGENT_LOWPASS_FREQ = 1100;
+const AGENT_MIN_DIST = 2;
+const AGENT_MAX_DIST = 18;
+const AGENT_NEAR_GAIN = 0.55;
+const AGENT_FAR_GAIN = 0.25;
+
+function calcAgentGain(worldPos, listenerPos) {
+    if (!worldPos || !listenerPos) return 0.45;
+    const dist = Math.hypot(worldPos.x - listenerPos.x, worldPos.z - listenerPos.z);
+    const t = Math.max(0, Math.min(1, (dist - AGENT_MIN_DIST) / (AGENT_MAX_DIST - AGENT_MIN_DIST)));
+    return AGENT_NEAR_GAIN + (AGENT_FAR_GAIN - AGENT_NEAR_GAIN) * t;
+}
 
 function loadAudioSettings() {
     try {
@@ -16,21 +31,32 @@ function loadAudioSettings() {
 }
 
 class AudioManager {
-    constructor({ bgmUrl = DEFAULT_BGM_URL, bgmVolume = DEFAULT_BGM_VOLUME, sfxMap = {} } = {}) {
+    constructor({ bgmUrl = DEFAULT_BGM_URL, bgmVolume = DEFAULT_BGM_VOLUME, sfxVolume = DEFAULT_SFX_VOLUME, sfxMap = {} } = {}) {
         const saved = loadAudioSettings();
         this.bgmEnabled = saved.bgmEnabled;
         this.sfxEnabled = saved.sfxEnabled;
 
         this.bgmUrl = bgmUrl;
         this.bgmVolume = bgmVolume;
-        this.sfxUrls = new Map(Object.entries(sfxMap));
+        this.sfxVolume = sfxVolume;
+
+        this.sfxUrls = new Map();
+        for (const [name, cfg] of Object.entries(SFX_CONFIG)) {
+            if (cfg.url) this.sfxUrls.set(name, cfg.url);
+        }
+        for (const [name, url] of Object.entries(sfxMap)) {
+            this.sfxUrls.set(name, url);
+        }
 
         this.ctx = null;
         this.bgmGain = null;
+        this.sfxGain = null;
+        this.agentFilter = null;
         this.bgmBuffer = null;
         this.bgmStartOffset = 0;
         this.bgmSource = null;
         this.sfxBuffers = new Map();
+        this.lastPlayTime = new Map();
         this.loading = false;
 
         const unlock = () => this.unlock();
@@ -56,6 +82,16 @@ class AudioManager {
             this.bgmGain = this.ctx.createGain();
             this.bgmGain.gain.value = this.bgmEnabled ? this.bgmVolume : 0;
             this.bgmGain.connect(this.ctx.destination);
+
+            this.sfxGain = this.ctx.createGain();
+            this.sfxGain.gain.value = this.sfxEnabled ? this.sfxVolume : 0;
+            this.sfxGain.connect(this.ctx.destination);
+
+            this.agentFilter = this.ctx.createBiquadFilter();
+            this.agentFilter.type = 'lowpass';
+            this.agentFilter.frequency.value = AGENT_LOWPASS_FREQ;
+            this.agentFilter.connect(this.sfxGain);
+
             this.preload();
         }
         if (this.ctx.state === 'suspended') {
@@ -168,9 +204,14 @@ class AudioManager {
     setSfxEnabled(enabled) {
         this.sfxEnabled = Boolean(enabled);
         this.saveSettings();
+        if (this.ctx && this.sfxGain) {
+            const now = this.ctx.currentTime;
+            this.sfxGain.gain.cancelScheduledValues(now);
+            this.sfxGain.gain.setTargetAtTime(this.sfxEnabled ? this.sfxVolume : 0, now, 0.03);
+        }
     }
 
-    // 预留音效注册与播放接口：后续按需注册 { name: url } 并调用 playSfx(name) 即可
+    // 预留音效注册与播放接口：注册外部文件后自动优先使用外部文件，未注册时使用内置合成音兜底
     async registerSfx(name, url) {
         this.sfxUrls.set(name, url);
         if (this.ctx) {
@@ -179,20 +220,43 @@ class AudioManager {
         }
     }
 
-    playSfx(name, { volume = 0.5 } = {}) {
+    playSfx(name, { volume = 1, source = 'player', worldPos = null, listenerPos = null } = {}) {
+        if (!this.sfxEnabled) return;
         const ctx = this.ensureContext();
-        if (!ctx || !this.sfxEnabled) return;
-        const buffer = this.sfxBuffers.get(name);
-        if (!buffer) return;
+        if (!ctx) return;
+
+        const cfg = SFX_CONFIG[name] || {};
+        const cooldown = cfg.cooldown ?? 80;
+        const cooldownKey = `${name}:${source}`;
+        const nowMs = performance.now();
+        const prevMs = this.lastPlayTime.get(cooldownKey) ?? -Infinity;
+        if (nowMs - prevMs < cooldown) return;
+        this.lastPlayTime.set(cooldownKey, nowMs);
+
+        const isAgent = source === 'agent';
+        const baseVol = cfg.volume ?? 0.5;
+        const sourceScale = isAgent ? calcAgentGain(worldPos, listenerPos) : 1;
+        const finalVol = baseVol * volume * sourceScale;
+        if (finalVol <= 0.001) return;
+
+        const jitter = cfg.pitchJitter ?? 0;
+        const rate = jitter > 0 ? 1 + (Math.random() * 2 - 1) * jitter : 1;
 
         const gainNode = ctx.createGain();
-        gainNode.gain.value = volume;
-        gainNode.connect(ctx.destination);
+        gainNode.gain.value = finalVol;
+        gainNode.connect(isAgent ? this.agentFilter : this.sfxGain);
 
-        const src = ctx.createBufferSource();
-        src.buffer = buffer;
-        src.connect(gainNode);
-        src.start(0);
+        const buffer = this.sfxBuffers.get(name);
+        if (buffer) {
+            const src = ctx.createBufferSource();
+            src.buffer = buffer;
+            src.playbackRate.value = rate;
+            src.connect(gainNode);
+            src.start(0);
+            return;
+        }
+
+        playSynthSfx(ctx, gainNode, name, rate);
     }
 }
 

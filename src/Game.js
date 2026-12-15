@@ -118,13 +118,15 @@ class Game {
                 this.progress.completed.add(this.levels[this.currentIndex].id);
                 saveProgress(this.progress);
                 this.UI.setNextLevelAvailable(this.currentIndex + 1 < this.levels.length);
+                this.audio.playSfx('win');
                 this.setState('win');
             },
             lose: () => {
+                this.audio.playSfx('lose');
                 this.setState('lose');
             },
             retry: () => {
-                this.levelManager.retryThisRound();
+                this.levelManager.retryThisRound(true);
                 this.setState('playing');
             },
             cancel: () => { this.levelManager.cancelLastRound(); this.setState('playing'); },
