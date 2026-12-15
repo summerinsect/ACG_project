@@ -86,6 +86,7 @@ class LevelManager {
             this.agents.push(agent);
         }
         this.setHudTextWhenPreparing();
+        this.game.followCamera.reset(this.player.target, this.player.state.facing);
     }
 
     setHudTextWhenPreparing() {
@@ -174,6 +175,7 @@ class LevelManager {
         // 设置场景中所有物体的静态状态（先重置压力板高度，再归位玩家与分身）
         this.pressurePlates.forEach(pressurePlate => { pressurePlate.prepareRound(); });
         this.player.prepareRound();
+        this.game.followCamera.reset(this.player.target, this.player.state.facing);
         this.doors.forEach(door => { door.prepareRound(); });
         this.keys.forEach(key => { key.prepareRound(); });
         this.agents.forEach(agent => { agent.prepareRound(); });

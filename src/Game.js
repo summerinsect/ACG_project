@@ -189,8 +189,12 @@ class Game {
             this.levelManager.update(alpha);
 
             const mouse = this.inputHandler.takeMouseDelta();
-            const target = this.levelManager.player.target;
-            this.followCamera.update(frameDt, mouse, target);
+            const player = this.levelManager.player;
+            const moveInput = this.levelManager.recording ? this.inputHandler.getMove() : { f: 0, r: 0 };
+            this.followCamera.update(frameDt, mouse, player.target, {
+                facing: player.root.rotation.y,
+                moveInput,
+            });
         }
 
         this.renderer.render(this.scene, this.camera);

@@ -23,8 +23,7 @@ class Player {
     }
 
     get target() {
-        let target = new THREE.Vector3(this.root.position.x, 2, this.root.position.z);
-        return target;
+        return new THREE.Vector3(this.root.position.x, this.root.position.y + 0.85, this.root.position.z);
     }
 
     move(newX, newZ) {
