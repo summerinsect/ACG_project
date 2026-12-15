@@ -287,6 +287,7 @@ class UI {
         hasKeys,
         canPickKey,
         canOpenDoor,
+        nearLockedKeyDoor,
         pointerLocked,
     }) {
         if (this.hudLevelEl.textContent !== levelName) {
@@ -337,7 +338,7 @@ class UI {
 
         // 底部居中：完全按当前状态只展示必要引导
         const canCancel = !recording && round > 0;
-        const promptKey = `${d}|${recording}|${canCancel}|${Boolean(canPickKey)}|${Boolean(canOpenDoor)}|${Boolean(pointerLocked)}`;
+        const promptKey = `${d}|${recording}|${canCancel}|${Boolean(canPickKey)}|${Boolean(canOpenDoor)}|${Boolean(nearLockedKeyDoor)}|${Boolean(pointerLocked)}`;
         if (this.lastHudCache.prompt !== promptKey) {
             this.lastHudCache.prompt = promptKey;
             this.hudPromptEl.classList.remove('accent', 'subtle');
@@ -351,6 +352,9 @@ class UI {
             } else if (canOpenDoor) {
                 this.hudPromptEl.replaceChildren(keyChip(getKeyLabel('primary', d), '开门'));
                 this.hudPromptEl.classList.add('accent');
+            } else if (nearLockedKeyDoor) {
+                this.hudPromptEl.replaceChildren(el('span', { textContent: '🔑 需要钥匙开启' }));
+                this.hudPromptEl.classList.add('subtle');
             } else if (d === 'keyboard' && !pointerLocked) {
                 this.hudPromptEl.replaceChildren(el('span', { textContent: '点击画面控制视角' }));
                 this.hudPromptEl.classList.add('subtle');

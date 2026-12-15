@@ -8,7 +8,7 @@ export const Layout = Object.freeze({
     roadOffset: 1,
     // doorHeight: 1.2,
     doorThickness: 0.0505,
-    doorOpenDist: 0.5,
+    doorOpenDist: 0.85,
     pressurePlateRadius: 0.442,
     // pressurePlateThickness: 0.1,
     keyHeight: 0.5,

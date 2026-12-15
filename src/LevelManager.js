@@ -31,6 +31,7 @@ class LevelManager {
         this.tickCount = 0; // 本轮录制开始以来的时间
         this.canPickSomeKey = false;
         this.canOpenSomeDoor = false;
+        this.nearLockedKeyDoor = false;
     }
 
     loadLevelData(levelId) {
@@ -103,6 +104,7 @@ class LevelManager {
             hasKeys: this.keyInfo.length > 0,
             canPickKey: Boolean(this.canPickSomeKey),
             canOpenDoor: Boolean(this.canOpenSomeDoor),
+            nearLockedKeyDoor: Boolean(this.nearLockedKeyDoor),
             pointerLocked: this.game.inputHandler.isPointerLocked,
         });
     }
@@ -115,7 +117,7 @@ class LevelManager {
                 return;
             }
             this.player.tick();
-            this.canPickSomeKey = this.canOpenSomeDoor = false;
+            this.canPickSomeKey = this.canOpenSomeDoor = this.nearLockedKeyDoor = false;
             this.doors.forEach(door => { door.tick(); });
             this.agents.forEach(agent => { agent.tick(); });
             this.pressurePlates.forEach(pressurePlate => { pressurePlate.tick(); });
@@ -154,6 +156,7 @@ class LevelManager {
         this.tickCount = 0;
         this.canPickSomeKey = false;
         this.canOpenSomeDoor = false;
+        this.nearLockedKeyDoor = false;
         this.statesThisRound = {
             playerStates: [],
             openDoor: [],

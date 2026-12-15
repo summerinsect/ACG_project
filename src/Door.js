@@ -101,7 +101,11 @@ class Door{
 			this.currentAngle = 0;
 		}
 		this.doorPlayerCollision(this.levelManager.player);
-		this.levelManager.canOpenSomeDoor |= this.checkOpen();
+		const nearKeyDoor = this.isNearClosedKeyDoor();
+		if (nearKeyDoor) {
+			if (this.player.keyCount > 0) this.levelManager.canOpenSomeDoor = true;
+			else this.levelManager.nearLockedKeyDoor = true;
+		}
 	}
 
 	update(alpha) {
@@ -131,15 +135,17 @@ class Door{
 		return distToSegment(pos, ra, rb);
 	}
 
-	checkOpen() {
+	isNearClosedKeyDoor() {
 		if (this.opening) return false;
 		if (!this.openByKey) return false;
-		if (this.player.keyCount <= 0) return false;
-		const dist = Math.min(
-			this.distToLeftDoor(new THREE.Vector3(this.player.state.x, 0, this.player.state.z)).dist,
-			this.distToRightDoor(new THREE.Vector3(this.player.state.x, 0, this.player.state.z)).dist
-		);
+		const p = new THREE.Vector3(this.player.state.x, 0, this.player.state.z);
+		const dist = Math.min(this.distToLeftDoor(p).dist, this.distToRightDoor(p).dist);
 		return dist <= Layout.doorOpenDist;
+	}
+
+	checkOpen() {
+		if (this.player.keyCount <= 0) return false;
+		return this.isNearClosedKeyDoor();
 	}
 
 	openWithKeyByPlayer() {
