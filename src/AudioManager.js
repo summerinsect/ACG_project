@@ -3,18 +3,37 @@ import { SFX_CONFIG, playSynthSfx } from './SfxLibrary.js';
 const AUDIO_STORAGE_KEY = 'replay-game-audio';
 const DEFAULT_BGM_URL = `${import.meta.env.BASE_URL}audio/bgm.mp3`;
 const DEFAULT_BGM_VOLUME = 0.20;
-const DEFAULT_SFX_VOLUME = 0.85;
-const AGENT_LOWPASS_FREQ = 1100;
-const AGENT_MIN_DIST = 2;
-const AGENT_MAX_DIST = 18;
-const AGENT_NEAR_GAIN = 0.55;
-const AGENT_FAR_GAIN = 0.25;
+const DEFAULT_SFX_VOLUME = 0.90;
+const REVERB_WET_GAIN = 0.24;
+const SPATIAL_NEAR_DIST = 1.5;
+const SPATIAL_FAR_DIST = 15;
+const SPATIAL_MIN_GAIN = 0.25;
+const SPATIAL_MAX_LP_FREQ = 12000;
+const SPATIAL_MIN_LP_FREQ = 1350;
 
-function calcAgentGain(worldPos, listenerPos) {
-    if (!worldPos || !listenerPos) return 0.45;
+// 生成柔和温暖的小音乐厅脉冲响应（与管弦乐 BGM 空间感统一）
+function createHallImpulse(ctx, duration = 0.85, decay = 2.8) {
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * duration);
+    const buffer = ctx.createBuffer(2, len, sr);
+    for (let c = 0; c < 2; c++) {
+        const data = buffer.getChannelData(c);
+        let lp = 0;
+        for (let i = 0; i < len; i++) {
+            const env = Math.pow(1 - i / len, decay);
+            const white = Math.random() * 2 - 1;
+            lp = lp * 0.72 + white * 0.28; // 一阶低通，让尾音温润不发刺
+            data[i] = lp * env;
+        }
+    }
+    return buffer;
+}
+
+// 按声源到当前玩家的水平距离计算衰减比例 [0 = 近处清晰, 1 = 远处柔和]
+function calcSpatialFactor(worldPos, listenerPos) {
+    if (!worldPos || !listenerPos) return 0;
     const dist = Math.hypot(worldPos.x - listenerPos.x, worldPos.z - listenerPos.z);
-    const t = Math.max(0, Math.min(1, (dist - AGENT_MIN_DIST) / (AGENT_MAX_DIST - AGENT_MIN_DIST)));
-    return AGENT_NEAR_GAIN + (AGENT_FAR_GAIN - AGENT_NEAR_GAIN) * t;
+    return Math.max(0, Math.min(1, (dist - SPATIAL_NEAR_DIST) / (SPATIAL_FAR_DIST - SPATIAL_NEAR_DIST)));
 }
 
 function loadAudioSettings() {
@@ -51,7 +70,6 @@ class AudioManager {
         this.ctx = null;
         this.bgmGain = null;
         this.sfxGain = null;
-        this.agentFilter = null;
         this.bgmBuffer = null;
         this.bgmStartOffset = 0;
         this.bgmSource = null;
@@ -87,10 +105,13 @@ class AudioManager {
             this.sfxGain.gain.value = this.sfxEnabled ? this.sfxVolume : 0;
             this.sfxGain.connect(this.ctx.destination);
 
-            this.agentFilter = this.ctx.createBiquadFilter();
-            this.agentFilter.type = 'lowpass';
-            this.agentFilter.frequency.value = AGENT_LOWPASS_FREQ;
-            this.agentFilter.connect(this.sfxGain);
+            this.reverbNode = this.ctx.createConvolver();
+            this.reverbNode.buffer = createHallImpulse(this.ctx);
+            this.reverbGain = this.ctx.createGain();
+            this.reverbGain.gain.value = REVERB_WET_GAIN;
+            this.sfxGain.connect(this.reverbNode);
+            this.reverbNode.connect(this.reverbGain);
+            this.reverbGain.connect(this.ctx.destination);
 
             this.preload();
         }
@@ -220,23 +241,23 @@ class AudioManager {
         }
     }
 
-    playSfx(name, { volume = 1, source = 'player', worldPos = null, listenerPos = null } = {}) {
+    playSfx(name, { volume = 1, worldPos = null, listenerPos = null, tag = '' } = {}) {
         if (!this.sfxEnabled) return;
         const ctx = this.ensureContext();
         if (!ctx) return;
 
         const cfg = SFX_CONFIG[name] || {};
         const cooldown = cfg.cooldown ?? 80;
-        const cooldownKey = `${name}:${source}`;
+        const cooldownKey = tag ? `${name}:${tag}` : name;
         const nowMs = performance.now();
         const prevMs = this.lastPlayTime.get(cooldownKey) ?? -Infinity;
         if (nowMs - prevMs < cooldown) return;
         this.lastPlayTime.set(cooldownKey, nowMs);
 
-        const isAgent = source === 'agent';
+        const distT = calcSpatialFactor(worldPos, listenerPos);
+        const distGain = 1 - (1 - SPATIAL_MIN_GAIN) * distT;
         const baseVol = cfg.volume ?? 0.5;
-        const sourceScale = isAgent ? calcAgentGain(worldPos, listenerPos) : 1;
-        const finalVol = baseVol * volume * sourceScale;
+        const finalVol = baseVol * volume * distGain;
         if (finalVol <= 0.001) return;
 
         const jitter = cfg.pitchJitter ?? 0;
@@ -244,7 +265,17 @@ class AudioManager {
 
         const gainNode = ctx.createGain();
         gainNode.gain.value = finalVol;
-        gainNode.connect(isAgent ? this.agentFilter : this.sfxGain);
+
+        // 远处声源叠加随距离平滑变化的空气吸收低通，近处直连保持清亮
+        if (distT > 0.08) {
+            const lp = ctx.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.value = SPATIAL_MAX_LP_FREQ * Math.pow(SPATIAL_MIN_LP_FREQ / SPATIAL_MAX_LP_FREQ, distT);
+            gainNode.connect(lp);
+            lp.connect(this.sfxGain);
+        } else {
+            gainNode.connect(this.sfxGain);
+        }
 
         const buffer = this.sfxBuffers.get(name);
         if (buffer) {

@@ -31,7 +31,6 @@ class PressurePlate{
         levelManager.levelRoot.add(this.mesh);
         this.worldPos = new THREE.Vector3(this.mesh.position.x, this.mesh.position.y, this.mesh.position.z);
         this.pressing = false;
-        this.wasPlayerPressing = false;
         this.press = 0;
         this.prevPress = 0;
         this.pressVel = 0;
@@ -95,7 +94,6 @@ class PressurePlate{
 
     prepareRound() {
         this.pressing = false;
-        this.wasPlayerPressing = false;
         this.press = 0;
         this.prevPress = 0;
         this.pressVel = 0;
@@ -108,33 +106,33 @@ class PressurePlate{
             const dist = Math.hypot(playerPos.x - worldPos.x, playerPos.z - worldPos.z);
             return dist <= Layout.pressurePlateRadius;
         }
-        const playerPressed = checkPressure(this.player.state);
-        let agentPressed = false;
-        this.levelManager.agents.forEach(agent => {
-            if (agent.valid && checkPressure(agent.state)) {
-                agentPressed = true;
+        let pressed = checkPressure(this.player.state);
+        if (!pressed) {
+            for (const agent of this.levelManager.agents) {
+                if (agent.valid && checkPressure(agent.state)) {
+                    pressed = true;
+                    break;
+                }
             }
-        });
-        const pressed = playerPressed || agentPressed;
+        }
         if (pressed && !this.pressing) {
             this.pressing = true;
             this.levelManager.doorOpen(this.index, true);
             this.levelManager.game.audio.playSfx('plateOn', {
-                source: playerPressed ? 'player' : 'agent',
                 worldPos: this.worldPos,
                 listenerPos: this.player.state,
+                tag: `plate:${this.index}`,
             });
         }
         if (!pressed && this.pressing) {
             this.pressing = false;
             this.levelManager.doorOpen(this.index, false);
             this.levelManager.game.audio.playSfx('plateOff', {
-                source: this.wasPlayerPressing ? 'player' : 'agent',
                 worldPos: this.worldPos,
                 listenerPos: this.player.state,
+                tag: `plate:${this.index}`,
             });
         }
-        this.wasPlayerPressing = playerPressed;
 
         // 弹簧阻尼：按下利落偏沉，抬起轻快带一点回弹
         this.prevPress = this.press;
