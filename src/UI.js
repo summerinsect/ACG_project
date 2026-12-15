@@ -104,8 +104,8 @@ class UI {
             ]),
             win: el('div', { className: 'overlay' }, [
                 el('h2', { textContent: '通关！' }),
-                el('button', { textContent: '再玩一次', onclick: actions.restart }),
                 this.nextButton = el('button', { textContent: '下一关', onclick: actions.nextLevel }),
+                el('button', { textContent: '再玩一次', onclick: actions.restart }),
                 el('button', { textContent: '返回选关', onclick: actions.selectLevel }),
                 makeGamepadFooter(),
             ]),
@@ -266,7 +266,7 @@ class UI {
                 el('span', { className: 'level-name', textContent: unlocked ? level.name : '未解锁' }),
             ]);
             if (completed) {
-                button.append(el('span', { className: 'level-badge', textContent: '√' }));
+                button.append(el('span', { className: 'level-badge', textContent: '✓' }));
             }
             return button;
         });
@@ -323,7 +323,7 @@ class UI {
         // 钥匙数（本关有钥匙时才显示）
         this.hudKeysEl.classList.toggle('hidden', !hasKeys);
         if (hasKeys) {
-            const keyText = `🔑 × ${keyCount}`;
+            const keyText = `钥匙 × ${keyCount}`;
             if (this.hudKeysEl.textContent !== keyText) {
                 this.hudKeysEl.textContent = keyText;
             }
@@ -353,7 +353,7 @@ class UI {
                 this.hudPromptEl.replaceChildren(keyChip(getKeyLabel('primary', d), '开门'));
                 this.hudPromptEl.classList.add('accent');
             } else if (nearLockedKeyDoor) {
-                this.hudPromptEl.replaceChildren(el('span', { textContent: '🔑 需要钥匙开启' }));
+                this.hudPromptEl.replaceChildren(el('span', { textContent: '需要钥匙开启' }));
                 this.hudPromptEl.classList.add('subtle');
             } else if (d === 'keyboard' && !pointerLocked) {
                 this.hudPromptEl.replaceChildren(el('span', { textContent: '点击画面控制视角' }));
