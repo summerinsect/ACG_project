@@ -4,24 +4,14 @@ import { Layout, EndPointSignMesh } from './constant.js';
 class EndPointSign {
     constructor(levelManager) {
         this.levelManager = levelManager;
-        this.loadModel();
+        this.root = this.levelManager.game.assets.endPointSign.clone();
+        this.levelManager.levelRoot.add(this.root);
         this.root.position.set(
             this.levelManager.platformInfo[this.levelManager.endPoint.i].x + this.levelManager.endPoint.x,
-            1, // 临时占位
+            0,
             this.levelManager.platformInfo[this.levelManager.endPoint.i].z + this.levelManager.endPoint.z
         );
         this.root.rotation.y = this.levelManager.endPoint.facing;
-    }
-
-    loadModel() {
-        this.root = new THREE.Group();
-        const rod = new THREE.Mesh(EndPointSignMesh.rodGeometry, EndPointSignMesh.material);
-        const plate = new THREE.Mesh(EndPointSignMesh.plateGeometry, EndPointSignMesh.material);
-        rod.position.set(0, 0.15, 0);
-        plate.position.set(0, 0.45, 0);
-        this.root.add(rod);
-        this.root.add(plate);
-        this.levelManager.levelRoot.add(this.root);
     }
 }
 

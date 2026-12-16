@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const name = ['platform', 'road', 'snowman', 'door', 'pressurePlate', 'key', ];
+const name = ['platform', 'road', 'snowman', 'door', 'pressurePlate', 'key', 'endPointSign', ];
 
 class AssetsManager {
     constructor(game) {
@@ -13,6 +13,7 @@ class AssetsManager {
             door: null,
             pressurePlate: null,
             key: null,
+            endPointSign: null,
         };
         this.loadAssets();
     }
