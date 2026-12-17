@@ -16,6 +16,7 @@ class Agent {
         this.pickUpKey = [];
         this.openDoor = [];
         this.valid = false;
+        this.wasCollidingPlayer = false;
     }
 
     load() {
@@ -62,12 +63,14 @@ class Agent {
         const z = this.prevState.z * (1 - alpha) + this.state.z * alpha;
         const facing = this.prevState.facing + wrapAngle(this.state.facing - this.prevState.facing) * alpha;
         this.root.position.x = x;
+        this.root.position.y = this.levelManager.getGroundHeight(x, z);
         this.root.position.z = z;
         this.root.rotation.y = wrapAngle(facing);
     }
 
     prepareRound() {
         this.valid = false;
+        this.wasCollidingPlayer = false;
         this.root.visible = (this.index < this.levelManager.round);
         this.setToStartPoint();
         this.tickCount = 0;
@@ -88,12 +91,19 @@ class Agent {
         const agentPos = new THREE.Vector3(this.state.x, 0, this.state.z);
         const playerPos = new THREE.Vector3(player.state.x, 0, player.state.z);
         const dist = Math.hypot(agentPos.x - playerPos.x, agentPos.z - playerPos.z);
-        if (dist < Layout.agentRadius + Layout.playerRadius) {
+        const touchDist = Layout.agentRadius + Layout.playerRadius;
+        if (dist < touchDist) {
             const dir = playerPos.clone().sub(agentPos).normalize();
-            const overlap = Layout.agentRadius + Layout.playerRadius - dist;
+            const overlap = touchDist - dist;
             const newX = player.state.x + dir.x * overlap;
             const newZ = player.state.z + dir.z * overlap;
+            if (!this.wasCollidingPlayer && overlap > 0.002) {
+                this.game.followCamera.addShake(0.50, { tag: 'collision', cooldownMs: 420 });
+            }
+            this.wasCollidingPlayer = true;
             player.move(newX, newZ);
+        } else if (this.wasCollidingPlayer && dist > touchDist + 0.08) {
+            this.wasCollidingPlayer = false;
         }
     }
 }

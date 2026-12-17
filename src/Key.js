@@ -34,6 +34,8 @@ class Key{
 
     prepareRound() {
         this.setToInitialPosition();
+        this.prevRotation = 0;
+        this.currentRotation = 0;
         this.assignedAgent = -1;
         this.taken = false;
         this.root.visible = true;
@@ -66,6 +68,7 @@ class Key{
             tick: this.levelManager.tickCount,
             index: this.index,
         });
+        this.game.audio.playSfx('keyPickup');
     }
 
     pickUpByAgent() {

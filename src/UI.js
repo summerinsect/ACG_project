@@ -1,6 +1,6 @@
-import * as THREE from 'three';
-import './UI.css'
-import { isUnlocked } from './ProgressManager.js'
+import './UI.css';
+import { isUnlocked } from './ProgressManager.js';
+import { getKeyLabel } from './Controls.js';
 
 function el(tag, props = {}, children = []) {
     const node = document.createElement(tag);
@@ -9,19 +9,72 @@ function el(tag, props = {}, children = []) {
     return node;
 }
 
+const SNOWMAN_SVG = `
+<svg viewBox="0 0 24 28" width="18" height="21" aria-hidden="true">
+  <rect x="6" y="1" width="12" height="3.5" rx="1.2" fill="#234"/>
+  <rect x="4" y="4.2" width="16" height="1.8" rx="0.9" fill="#234"/>
+  <circle cx="12" cy="10.2" r="4.6" fill="currentColor"/>
+  <circle cx="10.4" cy="9.4" r="0.8" fill="#234"/>
+  <circle cx="13.6" cy="9.4" r="0.8" fill="#234"/>
+  <polygon points="12,10.5 16,11.3 12,12.1" fill="#f97316"/>
+  <circle cx="12" cy="20.2" r="6.6" fill="currentColor"/>
+  <circle cx="12" cy="18.2" r="0.85" fill="#234"/>
+  <circle cx="12" cy="21.2" r="0.85" fill="#234"/>
+</svg>`;
+
+function keyChip(keyText, descText) {
+    return el('span', { className: 'hud-key-item' }, [
+        el('kbd', { textContent: keyText }),
+        el('span', { textContent: descText }),
+    ]);
+}
+
+function makeGamepadFooter() {
+    return el('div', { className: 'menu-footer-hint' }, [
+        keyChip('左摇杆 / 十字键', '选择'),
+        keyChip('A', '确认'),
+        keyChip('B', '返回'),
+    ]);
+}
+
 class UI {
     constructor(actions) {
         this.actions = actions;
         this.device = actions.initialDevice || 'keyboard';
         this.currentState = null;
         this.selectedButton = null;
+        this.lastHudCache = { rounds: '', keysBar: '', prompt: '' };
         this.levelGrid = el('div', { className: 'level-grid' });
+        this.guideControlsEl = el('div', { className: 'guide-controls' });
+
+        // HUD 三区：左上状态卡 / 右上极简暂停角标 / 底部按状态动态引导
+        this.hudLevelEl = el('div', { className: 'hud-level-name' });
+        this.hudRoundsEl = el('div', { className: 'hud-rounds' });
+        this.hudTimerEl = el('div', { className: 'hud-timer' });
+        this.hudKeysEl = el('div', { className: 'hud-keys hidden' });
+        this.hudPauseHintEl = el('div', { className: 'hud-pause-hint' });
+        this.hudPromptEl = el('div', { className: 'hud-prompt hidden' });
+
+        const hudLayer = el('div', { className: 'hud-layer' }, [
+            el('div', { className: 'hud-status' }, [
+                this.hudLevelEl,
+                this.hudRoundsEl,
+                el('div', { className: 'hud-meta-row' }, [
+                    this.hudTimerEl,
+                    this.hudKeysEl,
+                ]),
+            ]),
+            this.hudPauseHintEl,
+            this.hudPromptEl,
+        ]);
+
         this.screens = {
             menu: el('div', { className: 'overlay' }, [
                 el('h1', { textContent: '门' }),
                 el('button', { textContent: '开始游戏', onclick: actions.selectLevel }),
                 el('button', { textContent: '设置', onclick: actions.openSettings }),
                 el('button', { textContent: '操作说明', onclick: actions.guide }),
+                makeGamepadFooter(),
             ]),
             levelSelect: el('div', { className: 'overlay' }, [
                 el('h2', { textContent: '选择关卡' }),
@@ -30,58 +83,55 @@ class UI {
                     el('button', { className: 'secondary', textContent: '返回', onclick: actions.backToMenu }),
                     el('button', { className: 'secondary', textContent: '清除进度', onclick: actions.clearProgress }),
                 ]),
+                makeGamepadFooter(),
             ]),
             settings: el('div', { className: 'overlay' }, [
                 el('h2', { textContent: '设置' }),
-                el('div', { className: 'settings-label', textContent: '控制设备' }),
+                el('div', { className: 'settings-label', textContent: '声音' }),
                 el('div', { className: 'row' }, [
-                    this.kbDeviceBtn = el('button', {
-                        textContent: '键盘与鼠标',
-                        onclick: () => actions.setDevice('keyboard'),
-                    }),
-                    this.gpDeviceBtn = el('button', {
-                        textContent: '手柄控制器',
-                        onclick: () => actions.setDevice('gamepad'),
-                    }),
+                    this.bgmBtn = el('button', { onclick: actions.toggleBgm }),
+                    this.sfxBtn = el('button', { onclick: actions.toggleSfx }),
                 ]),
-                this.gamepadStatusEl = el('div', { className: 'settings-hint' }),
                 el('button', { className: 'secondary', textContent: '返回', onclick: actions.backFromSettings }),
+                makeGamepadFooter(),
             ]),
             paused: el('div', { className: 'overlay' }, [
                 el('h2', { textContent: '已暂停' }),
                 el('button', { textContent: '继续', onclick: actions.resume }),
                 el('button', { textContent: '设置', onclick: actions.openSettings }),
-                // this.cancelButton = el('button', { textContent: '撤销上一轮', onclick: actions.cancel }),
-                // this.retryButton = el('button', { textContent: '重试本轮', onclick: actions.retry }),
                 el('button', { textContent: '返回选关', onclick: actions.selectLevel }),
+                makeGamepadFooter(),
             ]),
             win: el('div', { className: 'overlay' }, [
                 el('h2', { textContent: '通关！' }),
-                el('button', { textContent: '再玩一次', onclick: actions.restart }),
                 this.nextButton = el('button', { textContent: '下一关', onclick: actions.nextLevel }),
+                el('button', { textContent: '再玩一次', onclick: actions.restart }),
                 el('button', { textContent: '返回选关', onclick: actions.selectLevel }),
+                makeGamepadFooter(),
             ]),
             lose: el('div', { className: 'overlay' }, [
                 el('h2', { textContent: '失败！' }),
                 el('button', { textContent: '重试最后一轮', onclick: actions.retry }),
                 el('button', { textContent: '返回选关', onclick: actions.selectLevel }),
+                makeGamepadFooter(),
             ]),
-            playing: el('div', { className: 'hud' }),
+            playing: hudLayer,
             guide: el('div', { className: 'overlay' }, [
-                el('h1', {}, ['操作说明']),
-                el('p', {}, ['游戏中，玩家需要在有限的回合内到达告示牌标识的终点。', el('br'),
-                    '每个回合中，玩家的行为都将被 NPC 记录。下一回合中，NPC 将模仿玩家在上一回合的行为。', el('br'),
-                    '当玩家或模仿玩家的 NPC 持续处于某个颜色的压力机关上时，对应颜色的门将会开启。玩家或 NPC 离开机关时，对应颜色的门将会关闭。', el('br'),
-                    '当玩家或模仿玩家的 NPC 持有钥匙时，可以消耗钥匙开启任意一扇和钥匙颜色相同的门。玩家不能拾取在本回合将要被 NPC 拾取的钥匙。', el('br'),
-                    '灵活运用游戏机制，解开谜题，开启抵达终点的道路吧！', el('br'),
+                el('h2', { textContent: '操作说明' }),
+                el('p', {}, [
+                    '在有限的回合内抵达终点告示牌。每回合的行动会被分身记录，并在后续回合重演。', el('br'),
+                    '踩住彩色压力板可打开同色门（离开即关）；拾取钥匙可永久打开一扇金色门。无法拾取已被分身预定的钥匙。',
                 ]),
+                this.guideControlsEl,
                 el('button', { textContent: '返回', onclick: actions.backToMenu }),
+                makeGamepadFooter(),
             ]),
         };
 
         for (const screen of Object.values(this.screens)) {
             document.body.append(screen);
         }
+        this.setAudioState(actions.initialBgm ?? true, actions.initialSfx ?? true);
         this.setDevice(this.device);
     }
 
@@ -90,35 +140,47 @@ class UI {
         for (const [name, screen] of Object.entries(this.screens)) {
             screen.classList.toggle('hidden', name !== state);
         }
-        if (state === 'settings') this.refreshGamepadStatus();
         if (this.device === 'gamepad') {
-            const defaultBtn = state === 'settings' ? this.gpDeviceBtn : (this.getSelectableButtons()[0] ?? null);
-            this.setSelected(defaultBtn);
+            this.setSelected(this.getSelectableButtons()[0] ?? null);
         } else {
             this.setSelected(null);
         }
+    }
+
+    setAudioState(bgmEnabled, sfxEnabled) {
+        this.bgmBtn.textContent = `音乐：${bgmEnabled ? '开' : '关'}`;
+        this.bgmBtn.classList.toggle('active-option', bgmEnabled);
+        this.sfxBtn.textContent = `音效：${sfxEnabled ? '开' : '关'}`;
+        this.sfxBtn.classList.toggle('active-option', sfxEnabled);
     }
 
     setDevice(device) {
         this.device = device;
-        this.kbDeviceBtn.classList.toggle('active-option', device === 'keyboard');
-        this.gpDeviceBtn.classList.toggle('active-option', device === 'gamepad');
+        document.body.classList.toggle('input-gamepad', device === 'gamepad');
+        this.refreshGuideControls();
         if (device === 'gamepad') {
-            const defaultBtn = this.currentState === 'settings' ? this.gpDeviceBtn : (this.getSelectableButtons()[0] ?? null);
-            this.setSelected(defaultBtn);
+            this.setSelected(this.getSelectableButtons()[0] ?? null);
         } else {
             this.setSelected(null);
         }
     }
 
-    refreshGamepadStatus() {
-        const gps = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-        const text = gps.length
-            ? `已检测到手柄：${gps[0].id}`
-            : '未检测到手柄（连接后请按手柄任意键唤醒）';
-        if (this.gamepadStatusEl.textContent !== text) {
-            this.gamepadStatusEl.textContent = text;
-        }
+    refreshGuideControls() {
+        const d = this.device;
+        const rows = [
+            [getKeyLabel('move', d), '移动角色'],
+            [getKeyLabel('look', d), '转动视角'],
+            [getKeyLabel('primary', d), '开始本回合 / 拾取钥匙 / 开门'],
+            [getKeyLabel('endRound', d), '提前结束本回合'],
+            [getKeyLabel('rewind', d), '重试本回合 / 撤销上一回合'],
+            [getKeyLabel('pause', d), '暂停 / 继续'],
+        ];
+        this.guideControlsEl.replaceChildren(
+            ...rows.map(([key, desc]) => el('div', { className: 'guide-control-row' }, [
+                el('kbd', { textContent: key }),
+                el('span', { textContent: desc }),
+            ]))
+        );
     }
 
     getSelectableButtons() {
@@ -204,7 +266,7 @@ class UI {
                 el('span', { className: 'level-name', textContent: unlocked ? level.name : '未解锁' }),
             ]);
             if (completed) {
-                button.append(el('span', { className: 'level-badge', textContent: '√' }));
+                button.append(el('span', { className: 'level-badge', textContent: '✓' }));
             }
             return button;
         });
@@ -215,8 +277,96 @@ class UI {
         this.nextButton.classList.toggle('hidden', !available);
     }
 
-    setHudText(text, id) {
-        this.screens.playing.textContent = text;
+    updateHud({
+        levelName,
+        round,
+        totalRounds,
+        recording,
+        remainingSec,
+        keyCount,
+        hasKeys,
+        canPickKey,
+        canOpenDoor,
+        nearLockedKeyDoor,
+        pointerLocked,
+    }) {
+        if (this.hudLevelEl.textContent !== levelName) {
+            this.hudLevelEl.textContent = levelName;
+        }
+
+        // 左上角：小雪人回合指示（已录分身 / 当前回合 / 剩余回合）
+        const roundsKey = `${round}/${totalRounds}/${recording}`;
+        if (this.lastHudCache.rounds !== roundsKey) {
+            this.lastHudCache.rounds = roundsKey;
+            const items = [];
+            for (let i = 0; i < totalRounds; i++) {
+                const stateClass = i < round ? 'used' : (i === round ? 'current' : 'remaining');
+                const icon = el('span', {
+                    className: `hud-snowman ${stateClass}`,
+                    title: i < round ? '已记录分身' : (i === round ? '当前回合' : '剩余回合'),
+                });
+                icon.innerHTML = SNOWMAN_SVG;
+                items.push(icon);
+            }
+            this.hudRoundsEl.replaceChildren(...items);
+        }
+
+        // 倒计时（等宽补零，不抖动）
+        const clamped = Math.max(0, remainingSec);
+        const timerText = `${clamped.toFixed(1).padStart(4, '0')}s`;
+        if (this.hudTimerEl.textContent !== timerText) {
+            this.hudTimerEl.textContent = timerText;
+        }
+        this.hudTimerEl.classList.toggle('urgent', recording && clamped <= 5);
+        this.hudTimerEl.classList.toggle('idle', !recording);
+
+        // 钥匙数（本关有钥匙时才显示）
+        this.hudKeysEl.classList.toggle('hidden', !hasKeys);
+        if (hasKeys) {
+            const keyText = `钥匙 × ${keyCount}`;
+            if (this.hudKeysEl.textContent !== keyText) {
+                this.hudKeysEl.textContent = keyText;
+            }
+        }
+
+        // 右上角：仅保留极简暂停角标
+        const d = this.device;
+        if (this.lastHudCache.keysBar !== d) {
+            this.lastHudCache.keysBar = d;
+            this.hudPauseHintEl.replaceChildren(keyChip(getKeyLabel('pause', d), '暂停'));
+        }
+
+        // 底部居中：完全按当前状态只展示必要引导
+        const canCancel = !recording && round > 0;
+        const promptKey = `${d}|${recording}|${canCancel}|${Boolean(canPickKey)}|${Boolean(canOpenDoor)}|${Boolean(nearLockedKeyDoor)}|${Boolean(pointerLocked)}`;
+        if (this.lastHudCache.prompt !== promptKey) {
+            this.lastHudCache.prompt = promptKey;
+            this.hudPromptEl.classList.remove('accent', 'subtle');
+            if (!recording) {
+                const nodes = [keyChip(getKeyLabel('primary', d), '开始本回合')];
+                if (canCancel) nodes.push(keyChip(getKeyLabel('rewind', d), '撤销上一回合'));
+                this.hudPromptEl.replaceChildren(...nodes);
+            } else if (canPickKey) {
+                this.hudPromptEl.replaceChildren(keyChip(getKeyLabel('primary', d), '拾取钥匙'));
+                this.hudPromptEl.classList.add('accent');
+            } else if (canOpenDoor) {
+                this.hudPromptEl.replaceChildren(keyChip(getKeyLabel('primary', d), '开门'));
+                this.hudPromptEl.classList.add('accent');
+            } else if (nearLockedKeyDoor) {
+                this.hudPromptEl.replaceChildren(el('span', { textContent: '需要钥匙开启' }));
+                this.hudPromptEl.classList.add('subtle');
+            } else if (d === 'keyboard' && !pointerLocked) {
+                this.hudPromptEl.replaceChildren(el('span', { textContent: '点击画面控制视角' }));
+                this.hudPromptEl.classList.add('subtle');
+            } else {
+                this.hudPromptEl.replaceChildren(
+                    keyChip(getKeyLabel('endRound', d), '结束本轮'),
+                    keyChip(getKeyLabel('rewind', d), '重试'),
+                );
+                this.hudPromptEl.classList.add('subtle');
+            }
+            this.hudPromptEl.classList.remove('hidden');
+        }
     }
 }
 

@@ -31,6 +31,7 @@ class LevelManager {
         this.tickCount = 0; // 本轮录制开始以来的时间
         this.canPickSomeKey = false;
         this.canOpenSomeDoor = false;
+        this.nearLockedKeyDoor = false;
     }
 
     loadLevelData(levelId) {
@@ -85,37 +86,27 @@ class LevelManager {
             const agent = new Agent(this, i);
             this.agents.push(agent);
         }
-        this.setHudTextWhenPreparing();
-    }
-
-    setHudTextWhenPreparing() {
-        const isGp = this.game.inputHandler.device === 'gamepad';
-        this.game.UI.setHudText(isGp
-            ? `当前回合：${this.round + 1}/${this.maxAgent + 1}\n按 X 开始本回合\n按 Y 撤销上一回合\n按 Start 暂停\n`
-            : `当前回合：${this.round + 1}/${this.maxAgent + 1}\n按 R 开始本回合\n按 T 撤销上一回合\n`
-        );
-    }
-
-    setHudTextWhenRecording() {
-        const remainingTime = this.maxRoundTime * 60 - this.tickCount;
-        const isGp = this.game.inputHandler.device === 'gamepad';
-        let text = `${Math.floor(remainingTime / 60)}:${Math.floor(remainingTime % 60 / 60 * 100)}\n`;
-        text += `当前回合：${this.round + 1}/${this.maxAgent + 1}\n`;
-        if (isGp) {
-            text += '左摇杆/十字键 移动\n右摇杆 移动视角\n按 Start 暂停\n按 B 结束本回合\n按 Y 重试本回合\n';
-            if (this.canPickSomeKey) text += '按 A 拾取钥匙\n';
-            if (this.canOpenSomeDoor) text += '按 A 开门\n';
-        } else {
-            text += 'W A S D 移动\n按 P 暂停\n按 E 结束本回合\n按 T 重试本回合\n';
-            if (this.canPickSomeKey) text += '按 F 拾取钥匙\n';
-            if (this.canOpenSomeDoor) text += '按 F 开门\n';
-        }
-        this.game.UI.setHudText(text);
+        this.refreshHud();
+        this.game.followCamera.reset(this.player.target, this.player.state.facing);
     }
 
     refreshHud() {
-        if (this.recording) this.setHudTextWhenRecording();
-        else this.setHudTextWhenPreparing();
+        const remainingTicks = this.recording
+            ? Math.max(0, this.maxRoundTime * 60 - this.tickCount)
+            : this.maxRoundTime * 60;
+        this.game.UI.updateHud({
+            levelName: this.levelName,
+            round: this.round,
+            totalRounds: this.maxAgent + 1,
+            recording: this.recording,
+            remainingSec: remainingTicks / 60,
+            keyCount: this.player.keyCount,
+            hasKeys: this.keyInfo.length > 0,
+            canPickKey: Boolean(this.canPickSomeKey),
+            canOpenDoor: Boolean(this.canOpenSomeDoor),
+            nearLockedKeyDoor: Boolean(this.nearLockedKeyDoor),
+            pointerLocked: this.game.inputHandler.isPointerLocked,
+        });
     }
 
     tick() {
@@ -126,21 +117,32 @@ class LevelManager {
                 return;
             }
             this.player.tick();
-            this.canPickSomeKey = this.canOpenSomeDoor = false;
+            this.canPickSomeKey = this.canOpenSomeDoor = this.nearLockedKeyDoor = false;
             this.doors.forEach(door => { door.tick(); });
             this.agents.forEach(agent => { agent.tick(); });
             this.pressurePlates.forEach(pressurePlate => { pressurePlate.tick(); });
             this.keys.forEach(key => { key.tick(); });
-            this.setHudTextWhenRecording();
+            this.refreshHud();
             this.winCheck();
         }
     }
 
     update(alpha) {
+        if (!this.recording) return;
+        this.pressurePlates.forEach(pressurePlate => { pressurePlate.update(alpha); });
         this.player.update(alpha);
         this.doors.forEach(door => { door.update(alpha); });
         this.agents.forEach(agent => { agent.update(alpha); });
         this.keys.forEach(key => { key.update(alpha); });
+    }
+
+    getGroundHeight(x, z) {
+        let height = 0;
+        for (const plate of this.pressurePlates) {
+            const h = plate.getSurfaceHeight(x, z);
+            if (h > height) height = h;
+        }
+        return height;
     }
 
 
@@ -150,9 +152,13 @@ class LevelManager {
             console.error(`invalid round ${round}, only ${this.recordedStates.length} recorded states available`);
         }
         this.round = round;
+        this.round = round;
         this.setHudTextWhenPreparing();
         this.recording = false;
         this.tickCount = 0;
+        this.canPickSomeKey = false;
+        this.canOpenSomeDoor = false;
+        this.nearLockedKeyDoor = false;
         this.statesThisRound = {
             playerStates: [],
             openDoor: [],
@@ -161,41 +167,46 @@ class LevelManager {
         while (this.recordedStates.length > this.round) {
             this.recordedStates.pop();
         }
-        // 设置场景中所有物体的静态状态
-        this.player.prepareRound();
-        this.doors.forEach(door => { door.prepareRound(); });
+        // 设置场景中所有物体的静态状态（先重置压力板高度，再归位玩家与分身）
         this.pressurePlates.forEach(pressurePlate => { pressurePlate.prepareRound(); });
+        this.player.prepareRound();
+        this.game.followCamera.reset(this.player.target, this.player.state.facing);
+        this.doors.forEach(door => { door.prepareRound(); });
         this.keys.forEach(key => { key.prepareRound(); });
         this.agents.forEach(agent => { agent.prepareRound(); });
         // 设置 agent 的录像
         for (let i = 0; i < this.round; i++) {
             this.agents[i].setStates(this.recordedStates[i]);
         }
+        this.refreshHud();
     }
 
     resetLevel() {
         this.prepareRound(0);
     }
 
-    retryThisRound() {
-        if (this.recording == false) return;
+    retryThisRound(force = false) {
+        if (!this.recording && !force) return;
+        this.game.audio.playSfx('roundRewind');
         this.recording = false;
         this.prepareRound(this.round);
     }
 
     cancelLastRound() {
         if (this.recording == true || this.round <= 0) return;
+        this.game.audio.playSfx('roundRewind');
         this.recording = true;
         this.prepareRound(this.round - 1);
     }
 
     startRound() {
         if (this.recording) return;
-        this.setHudTextWhenRecording();
+        this.game.audio.playSfx('roundStart');
         this.recording = true;
         for (let i = 0; i < this.round; i++) {
             this.agents[i].valid = true;
         }
+        this.refreshHud();
     }
 
     endRound() {
@@ -206,6 +217,7 @@ class LevelManager {
             this.game.UI.actions.lose();
             return;
         }
+        this.game.audio.playSfx('roundEnd');
         this.prepareRound(this.round + 1);
     }
 
