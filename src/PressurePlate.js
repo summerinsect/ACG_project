@@ -22,7 +22,7 @@ class PressurePlate{
         this.index = index;
         const info = levelManager.pressurePlateInfo[index];
         const platform = levelManager.platforms[info.i];
-        this.mesh = levelManager.game.assets.pressurePlate.clone();
+        this.mesh = levelManager.game.assets.get('pressurePlate').clone();
         this.capNode = null;
         this.capMaterials = [];
         this.setColor(index);

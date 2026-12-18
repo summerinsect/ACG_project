@@ -29,6 +29,8 @@ class Game {
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0xaaaaaa);
 
+        this.backgroundReady = false;
+
         const ambient = new THREE.HemisphereLight(0xffffff, 0x8899aa, 2);
         this.scene.add(ambient);
 
@@ -182,7 +184,48 @@ class Game {
         this.renderer.setSize(window.innerWidth, window.innerHeight);
     }
 
+    loadSkyBox() {
+        const texLoader = new THREE.TextureLoader();
+        texLoader.load('/skybox.png', (skyTex) => {
+            skyTex.mapping = THREE.EquirectangularReflectionMapping;
+
+        })
+    }
+
+    loadBackground() {
+        this.background = this.assets.get('background').clone();
+        this.scene.add(this.background);
+        this.background.traverse((child) => {
+            if (child.isMesh && child.name == '村落小路') {
+                const mat = child.material;
+                const rampColor = new THREE.Color('#c6f0ff');
+
+                mat.onBeforeCompile = (shader) => {
+                    shader.uniforms.uRampColor = { value: rampColor };
+                    shader.fragmentShader =
+                        'uniform vec3 uRampColor;\n' +
+                        shader.fragmentShader.replace(
+                            '#include <map_fragment>',
+                            `
+                            #include <map_fragment>
+                            float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+                            float t = clamp(lum / 0.443, 0.0, 1.0);
+                            diffuseColor.rgb = t * uRampColor;
+                            `
+                        );
+                };
+                mat.needsUpdate = true;
+            }
+        });
+    }
+
     render(time) {
+        if (this.backgroundReady == false) {
+            if (this.assetsManager.ready.get('background') == false) return;
+            this.backgroundReady = true;
+            this.loadBackground();
+        }
+
         if (this.lastTime == null) this.lastTime = time;
         const frameDt = Math.min((time - this.lastTime) / 1000, 0.25);
         this.lastTime = time;

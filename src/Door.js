@@ -25,7 +25,7 @@ class Door{
 		this.openByKey = (info.p == -1);
 		{
 			if (road.direction == 'z') {
-				this.mesh = this.game.assets.door.clone();
+				this.mesh = this.game.assets.get('door').clone();
 				this.mesh.position.set(
 					road.mesh.position.x,
 					0,
@@ -37,7 +37,7 @@ class Door{
 				levelManager.levelRoot.add(this.mesh);
 			}
 			else { // road.direction == 'x'
-				this.mesh = this.game.assets.door.clone();
+				this.mesh = this.game.assets.get('door').clone();
 				this.mesh.position.set(
 					road.mesh.position.x + info.d * offset,
 					0,

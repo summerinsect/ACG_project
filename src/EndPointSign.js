@@ -4,7 +4,7 @@ import { Layout, EndPointSignMesh } from './constant.js';
 class EndPointSign {
     constructor(levelManager) {
         this.levelManager = levelManager;
-        this.root = this.levelManager.game.assets.endPointSign.clone();
+        this.root = this.levelManager.game.assets.get('endPointSign').clone();
         this.levelManager.levelRoot.add(this.root);
         this.root.position.set(
             this.levelManager.platformInfo[this.levelManager.endPoint.i].x + this.levelManager.endPoint.x,
