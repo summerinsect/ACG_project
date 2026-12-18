@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { AssetsManager } from './AssetsManager.js';
 import { AudioManager } from './AudioManager.js';
 import { LevelManager } from './LevelManager.js';
@@ -27,20 +32,21 @@ class Game {
         this.camera = this.followCamera.camera;
 
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0xaaaaaa);
+        // this.scene.background = new THREE.Color(0xaaaaaa);
 
         this.backgroundReady = false;
 
-        const ambient = new THREE.HemisphereLight(0xffffff, 0x8899aa, 2);
-        this.scene.add(ambient);
+        // const ambient = new THREE.HemisphereLight(0x9ec4ff, 0x4b4266, 0.75);
+        // this.scene.add(ambient);
 
-        const light = new THREE.DirectionalLight(0xffffff, 3);
-        light.position.set(5, 10, 7);
-        this.scene.add(light);
+        // const light = new THREE.DirectionalLight(0xffffff, 3);
+        // light.position.set(5, 10, 7);
+        // this.scene.add(light);
 
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
         this.renderer.setPixelRatio(window.devicePixelRatio);
         this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.setLight();
         this.canvas = this.renderer.domElement;
         container.appendChild(this.canvas);
 
@@ -61,6 +67,39 @@ class Game {
 
         this.currentIndex = null;
         this.levelManager = null;
+    }
+
+    setLight() {
+        this.renderer.toneMapping = THREE.AgXToneMapping;
+        this.renderer.toneMappingExposure = 2.5;
+
+        // const renderTarget = new THREE.WebGLRenderTarget(
+        //     window.innerWidth,
+        //     window.innerHeight,
+        //     { type: THREE.HalfFloatType, samples: 4 }
+        // );
+
+        // this.composer = new EffectComposer(this.renderer, renderTarget);
+        // this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        // this.composer.setSize(window.innerWidth, window.innerHeight);
+
+        // this.composer.addPass(new RenderPass(this.scene, this.camera));
+        // const gtaoPass = new GTAOPass(this.scene, this.camera, window.innerWidth, window.innerHeight);
+        // gtaoPass.updateGtaoMaterial({ radius: 0.5, samples: 16 });
+        // this.composer.addPass(gtaoPass);
+
+        // const bloomPass = new UnrealBloomPass(
+        //     new THREE.Vector2(window.innerWidth, window.innerHeight),
+        //     0.15,
+        //     0.5,
+        //     1.8
+        // );
+        // this.composer.addPass(bloomPass);
+
+        // this.composer.addPass(new OutputPass());
+
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
     }
 
     initUI() {
@@ -182,13 +221,20 @@ class Game {
     resize() {
         this.followCamera.resize();
         this.renderer.setSize(window.innerWidth, window.innerHeight);
+        // this.composer.setSize(window.innerWidth, window.innerHeight);
     }
 
     loadSkyBox() {
         const texLoader = new THREE.TextureLoader();
         texLoader.load('/skybox.png', (skyTex) => {
             skyTex.mapping = THREE.EquirectangularReflectionMapping;
+            skyTex.colorSpace = THREE.SRGBColorSpace;
 
+            this.scene.background = skyTex;
+            this.scene.backgroundIntensisy = 1.4;
+
+            this.scene.environment = skyTex;
+            this.scene.environmentIntensity = 0.5;
         })
     }
 
@@ -196,7 +242,21 @@ class Game {
         this.background = this.assets.get('background').clone();
         this.scene.add(this.background);
         this.background.traverse((child) => {
+            if (child.isMesh) {
+                child.receiveShadow = true;
+                child.castShadow = true;
+            }
+
+            if (child.isMesh && child.material?.name.includes('积雪')) {
+                const mat = child.material;
+                mat.color.set("#ffffff");
+                mat.roughness = 0.85;
+                mat.emissive.set("#dce8ff");
+                mat.emissiveIntensity = 0.12;
+            }
+
             if (child.isMesh && child.name == '村落小路') {
+                console.log(`Found 村落小路`);
                 const mat = child.material;
                 const rampColor = new THREE.Color('#c6f0ff');
 
@@ -216,6 +276,25 @@ class Game {
                 };
                 mat.needsUpdate = true;
             }
+
+            if (child.isPointLight) {
+                child.intensity /= 5.0;
+            }
+
+            if (child.isDirectionalLight) {
+                child.intensity = 2.0;
+                child.castShadow = true;
+                child.shadow.mapSize.set(2048, 2048);
+                child.shadow.bias = -0.0005;
+                child.shadow.normalBias = 0.04;
+                const d = 40;
+                child.shadow.camera.left = -d;
+                child.shadow.camera.right = d;
+                child.shadow.camera.top = d;
+                child.shadow.camera.bottom = -d;
+                child.shadow.camera.near = 0.5;
+                child.shadow.camera.far = 300;
+            }
         });
     }
 
@@ -224,6 +303,7 @@ class Game {
             if (this.assetsManager.ready.get('background') == false) return;
             this.backgroundReady = true;
             this.loadBackground();
+            this.loadSkyBox();
         }
 
         if (this.lastTime == null) this.lastTime = time;
@@ -253,6 +333,9 @@ class Game {
         }
 
         this.renderer.render(this.scene, this.camera);
+        // this.composer.render();
+
+        console.log(`${this.composer.renderer.info.render.calls}, ${this.renderer.info.render.triangles}`);
     }
 }
 

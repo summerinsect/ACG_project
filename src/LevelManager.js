@@ -153,7 +153,7 @@ class LevelManager {
         }
         this.round = round;
         this.round = round;
-        this.setHudTextWhenPreparing();
+        // this.setHudTextWhenPreparing();
         this.recording = false;
         this.tickCount = 0;
         this.canPickSomeKey = false;

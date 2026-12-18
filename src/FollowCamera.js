@@ -3,9 +3,9 @@ import * as THREE from 'three';
 const wrapAngle = a => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 
 const DEFAULT_PITCH = 0.42;
-const DEFAULT_DISTANCE = 4.2;
+const DEFAULT_DISTANCE = 10;
 const MIN_PITCH = 0.25;
-const MAX_PITCH = 0.62;
+const MAX_PITCH = 1.57;
 const POS_DAMP = 9;
 const ROT_DAMP = 22;
 const MANUAL_COOLDOWN = 1.2;
@@ -18,7 +18,7 @@ const SHAKE_MAX_OFFSET = 0.14;
 
 class FollowCamera {
     constructor() {
-        this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+        this.camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 200);
         this.yaw = 0;
         this.pitch = DEFAULT_PITCH;
         this.targetYaw = 0;

@@ -22,6 +22,12 @@ class AssetsManager {
                 `/models/${assetName}.glb`,
                 gltf => {
                     console.log(`Loaded ${assetName}`);
+                    gltf.scene.traverse((child) => {
+                        if (child.isMesh) {
+                            child.castShadow = true;
+                            child.receiveShadow = true;
+                        }
+                    });
                     this.game.assets.set(assetName, gltf.scene);
                     this.ready.set(assetName, true);
                 },
