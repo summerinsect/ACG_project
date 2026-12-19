@@ -32,6 +32,8 @@ class LevelManager {
         this.canPickSomeKey = false;
         this.canOpenSomeDoor = false;
         this.nearLockedKeyDoor = false;
+        this.celebrating = false;
+        this.celebrateTimer = 0;
     }
 
     loadLevelData(levelId) {
@@ -121,25 +123,52 @@ class LevelManager {
             this.doors.forEach(door => { door.tick(); });
             this.agents.forEach(agent => { agent.tick(); });
             this.pressurePlates.forEach(pressurePlate => { pressurePlate.tick(); });
-            this.keys.forEach(key => { key.tick(); });
+            this.keys.forEach(key => { key.tick(true); });
             this.refreshHud();
             this.winCheck();
+        } else {
+            this.keys.forEach(key => { key.tick(false); });
         }
     }
 
     update(alpha) {
+        this.keys.forEach(key => { key.update(alpha); });
         if (!this.recording) return;
         this.pressurePlates.forEach(pressurePlate => { pressurePlate.update(alpha); });
         this.player.update(alpha);
         this.doors.forEach(door => { door.update(alpha); });
         this.agents.forEach(agent => { agent.update(alpha); });
-        this.keys.forEach(key => { key.update(alpha); });
+    }
+
+    updateVisuals(frameDt) {
+        if (this.endPointSign) {
+            this.endPointSign.update(frameDt);
+        }
+        if (this.celebrating) {
+            this.celebrateTimer -= frameDt;
+            if (this.celebrateTimer <= 0) {
+                this.celebrating = false;
+                this.round = 0;
+                this.tickCount = 0;
+                this.recordedStates = [];
+                this.statesThisRound = {
+                    playerStates: [],
+                    openDoor: [],
+                    pickUpKey: [],
+                };
+                this.game.UI.actions.win();
+            }
+        }
     }
 
     getGroundHeight(x, z) {
         let height = 0;
         for (const plate of this.pressurePlates) {
             const h = plate.getSurfaceHeight(x, z);
+            if (h > height) height = h;
+        }
+        if (this.endPointSign) {
+            const h = this.endPointSign.getSurfaceHeight(x, z);
             if (h > height) height = h;
         }
         return height;
@@ -155,7 +184,11 @@ class LevelManager {
         this.round = round;
         // this.setHudTextWhenPreparing();
         this.recording = false;
+        this.celebrating = false;
+        this.celebrateTimer = 0;
         this.tickCount = 0;
+        this.game.vfx?.clearWinCelebration();
+        this.endPointSign?.resetCelebration();
         this.canPickSomeKey = false;
         this.canOpenSomeDoor = false;
         this.nearLockedKeyDoor = false;
@@ -186,7 +219,7 @@ class LevelManager {
     }
 
     retryThisRound(force = false) {
-        if (!this.recording && !force) return;
+        if (this.celebrating || (!this.recording && !force)) return;
         this.game.audio.playSfx('roundRewind');
         this.game.vfx?.triggerRewind();
         this.recording = false;
@@ -194,7 +227,7 @@ class LevelManager {
     }
 
     cancelLastRound() {
-        if (this.recording == true || this.round <= 0) return;
+        if (this.celebrating || this.recording == true || this.round <= 0) return;
         this.game.audio.playSfx('roundRewind');
         this.game.vfx?.triggerRewind();
         this.recording = true;
@@ -202,7 +235,7 @@ class LevelManager {
     }
 
     startRound() {
-        if (this.recording) return;
+        if (this.celebrating || this.recording) return;
         this.game.audio.playSfx('roundStart');
         this.recording = true;
         for (let i = 0; i < this.round; i++) {
@@ -212,7 +245,7 @@ class LevelManager {
     }
 
     endRound() {
-        if (!this.recording) return;
+        if (this.celebrating || !this.recording) return;
         this.recording = false;
         this.recordedStates.push(this.statesThisRound);
         if (this.round == this.maxAgent) {
@@ -224,21 +257,19 @@ class LevelManager {
     }
 
     winCheck() {
+        if (this.celebrating) return;
         const playerPos = new THREE.Vector3(this.player.state.x, 0, this.player.state.z);
         const targetPos = new THREE.Vector3(this.endPoint.x + this.platformInfo[this.endPoint.i].x, 0, this.endPoint.z + this.platformInfo[this.endPoint.i].z);
         const dist = Math.hypot(playerPos.x - targetPos.x, playerPos.z - targetPos.z);
         if (dist < 0.3) {
-            // 获胜时保留视觉状态，但清空所有逻辑状态
+            // 触发约 1.15 秒烟花庆贺演出，演出结束后再弹出通关界面
+            this.celebrating = true;
+            this.celebrateTimer = 1.15;
             this.recording = false;
-            this.round = 0;
-            this.tickCount = 0;
-            this.recordedStates = [];
-            this.statesThisRound = {
-                playerStates: [],
-                openDoor: [],
-                pickUpKey: [],
-            };
-            this.game.UI.actions.win();
+            this.endPointSign?.startCelebration();
+            this.game.vfx?.triggerWinCelebration(targetPos);
+            this.game.audio.playSfx('firework');
+            this.game.followCamera.addShake(0.22, { tag: 'celebrate', cooldownMs: 500 });
         }
     }
 

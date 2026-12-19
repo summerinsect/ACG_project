@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Layout } from './constant.js'
+import { createIceSnowmanMaterial, createIceSnowmanHatMaterial } from './MaterialEnhancer.js';
 
 const wrapAngle = a => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 
@@ -21,6 +22,16 @@ class Agent {
 
     load() {
         this.root = this.game.assets.get('snowman').clone();
+        const iceMat = createIceSnowmanMaterial();
+        const hatMat = createIceSnowmanHatMaterial();
+        this.root.traverse((child) => {
+            if (!child.isMesh || !child.material) return;
+            if (child.material.name === '雪人头' || child.material.name === '雪人身子') {
+                child.material = iceMat;
+            } else if (child.material.name === '帽子') {
+                child.material = hatMat;
+            }
+        });
         this.levelManager.levelRoot.add(this.root);
         this.root.visible = false;
     }

@@ -199,6 +199,7 @@ class Game {
         if (next == 'menu' || next == 'levelSelect') {
             if (this.levelManager) this.scene.remove(this.levelManager.levelRoot);
             this.levelManager = null;
+            this.vfx?.clearWinCelebration();
         }
 
         if (next === 'playing') {
@@ -361,6 +362,7 @@ class Game {
 
             const alpha = this.accumulator / this.TICK;
             this.levelManager.update(alpha);
+            this.levelManager.updateVisuals(frameDt);
 
             const mouse = this.inputHandler.takeMouseDelta();
             const zoomDelta = this.inputHandler.takeZoomDelta();
