@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const wrapAngle = a => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 
 const DEFAULT_PITCH = 0.42;
-const DEFAULT_DISTANCE = 10;
+const DEFAULT_DISTANCE = 25; // 临时拉远镜头用于观察
 const MIN_PITCH = 0.25;
 const MAX_PITCH = 1.57;
 const POS_DAMP = 9;
