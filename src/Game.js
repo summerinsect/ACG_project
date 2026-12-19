@@ -36,8 +36,8 @@ class Game {
 
         this.backgroundReady = false;
 
-        // 暗夜冷蓝月光天光 + 深靛蓝地面反射，让阴影与外围雪地呈清透冰蓝色
-        const hemiLight = new THREE.HemisphereLight(0x6ea6ff, 0x22305c, 0.78);
+        // 暗夜冷蓝月光天光 + 深靛蓝地面反射，保持暗部层次与冷暖反差
+        const hemiLight = new THREE.HemisphereLight(0x6ea6ff, 0x243462, 0.80);
         this.scene.add(hemiLight);
 
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -84,9 +84,9 @@ class Game {
 
         const bloomPass = new UnrealBloomPass(
             new THREE.Vector2(window.innerWidth, window.innerHeight),
-            0.24,
-            0.50,
-            1.1
+            0.20,
+            0.45,
+            1.35
         );
         this.composer.addPass(bloomPass);
 
@@ -235,32 +235,13 @@ class Game {
     loadBackground() {
         this.background = this.assets.get('background').clone();
         this.scene.add(this.background);
-        const snowGroundMat = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color('#ddeaff'),
-            roughness: 0.9,
-            metalness: 0,
-            sheen: 0.45,
-            sheenRoughness: 0.65,
-            sheenColor: new THREE.Color('#cce2ff'),
-        });
 
         this.background.traverse((child) => {
             if (child.isMesh) {
-                child.receiveShadow = true;
-                child.castShadow = child.name !== '平面' && child.name !== '村落小路';
-            }
-
-            // 地面网格在 glb 中未绑定材质，显式赋予统一的柔雪材质
-            if (child.isMesh && child.name === '平面') {
-                child.material = snowGroundMat;
-            }
-
-            if (child.isMesh && child.material?.name.includes('积雪')) {
-                const mat = child.material;
-                mat.color.set('#e2edff');
-                mat.roughness = 0.88;
-                mat.emissive.set('#000000');
-                mat.emissiveIntensity = 0;
+                const matName = child.material?.name || '';
+                const isLightDecor = matName === '灯带' || matName === '灯';
+                child.receiveShadow = !isLightDecor;
+                child.castShadow = !isLightDecor && child.name !== '平面' && child.name !== '村落小路';
             }
 
             // 关闭路灯玻璃透射，避免每帧触发全场景二次渲染，同时保持暖光自发光
@@ -312,17 +293,17 @@ class Game {
 
             if (child.isPointLight) {
                 if (child.name === '点光.029') {
-                    // 中心广场柔和暖白补光：收紧范围，只柔和提亮核心玩法区，不把外围雪地染粉
-                    child.color.set('#ffedd2');
-                    child.intensity = 55;
-                    child.decay = 1.95;
-                    child.distance = 26;
-                } else {
-                    // 外围村落暖金色局部光池：用物理平方衰减收束出明显的冷暖边界
-                    child.color.set('#ffa840');
-                    child.intensity = 130;
+                    // 中心广场适度暖白补光，保持平方衰减避免泛白
+                    child.color.set('#fff1d8');
+                    child.intensity = 80;
                     child.decay = 2.0;
-                    child.distance = 25;
+                    child.distance = 28;
+                } else {
+                    // 外围村落暖金局部光池，适度提亮小屋与周边雪地且保留暗夜反差
+                    child.color.set('#ffae48');
+                    child.intensity = 175;
+                    child.decay = 2.0;
+                    child.distance = 27;
                 }
             }
 
@@ -347,9 +328,9 @@ class Game {
 
         // 补足北侧圣诞树与南侧路灯处的局部暖金光池
         const extraWarmLights = [
-            { pos: [0, 4.6, -22.5], color: '#ffb04c', intensity: 85, distance: 22 },
-            { pos: [-14.5, 3.6, 16.5], color: '#ffaa44', intensity: 75, distance: 20 },
-            { pos: [17.0, 3.6, 16.5], color: '#ffaa44', intensity: 75, distance: 20 },
+            { pos: [0, 4.6, -22.5], color: '#ffb452', intensity: 115, distance: 24 },
+            { pos: [-14.5, 3.6, 16.5], color: '#ffae48', intensity: 105, distance: 22 },
+            { pos: [17.0, 3.6, 16.5], color: '#ffae48', intensity: 105, distance: 22 },
         ];
         for (const cfg of extraWarmLights) {
             const pl = new THREE.PointLight(cfg.color, cfg.intensity, cfg.distance, 2.0);
@@ -384,12 +365,16 @@ class Game {
             this.levelManager.update(alpha);
 
             const mouse = this.inputHandler.takeMouseDelta();
+            const zoomDelta = this.inputHandler.takeZoomDelta();
             const player = this.levelManager.player;
             const moveInput = this.levelManager.recording ? this.inputHandler.getMove() : { f: 0, r: 0 };
             this.followCamera.update(frameDt, mouse, player.target, {
                 facing: player.root.rotation.y,
                 moveInput,
+                zoomDelta,
             });
+        } else if (!this.levelManager) {
+            this.followCamera.updateMenuOrbit(frameDt);
         }
 
         this.composer.render();
