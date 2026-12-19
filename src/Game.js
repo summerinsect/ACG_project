@@ -10,6 +10,7 @@ import { LevelManager } from './LevelManager.js';
 import { FollowCamera } from './FollowCamera.js';
 import { InputHandler } from './InputHandler.js';
 import { UI } from './UI.js';
+import { VisualEffects } from './VisualEffects.js';
 import { loadProgress, saveProgress, clearProgress } from './ProgressManager.js';
 
 const levelModules = import.meta.glob('./Levels/Level*.js', { eager: true, import: 'default' });
@@ -49,6 +50,7 @@ class Game {
         this.setLight();
         this.canvas = this.renderer.domElement;
         container.appendChild(this.canvas);
+        this.vfx = new VisualEffects(this);
 
         this.renderer.setAnimationLoop(this.render.bind(this));
 
@@ -221,7 +223,7 @@ class Game {
     resize() {
         this.followCamera.resize();
         this.renderer.setSize(window.innerWidth, window.innerHeight);
-        // this.composer.setSize(window.innerWidth, window.innerHeight);
+        this.vfx.resize();
     }
 
     loadSkyBox() {
@@ -332,10 +334,7 @@ class Game {
             });
         }
 
-        this.renderer.render(this.scene, this.camera);
-        // this.composer.render();
-
-        console.log(`${this.composer.renderer.info.render.calls}, ${this.renderer.info.render.triangles}`);
+        this.vfx.render(frameDt);
     }
 }
 
