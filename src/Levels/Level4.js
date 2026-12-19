@@ -8,6 +8,11 @@ export default {
         { x: 0, z: -7 },
         { x: 7, z: 0 },
         { x: -7, z: -7 },
+        { x: -7, z: 0 },
+        { x: -7, z: 7 },
+        { x: 0, z: 7 },
+        { x: 7, z: -7 },
+        { x: 7, z: 7 },
     ],
     // u 和 v 是 platform 的索引，要求 u 和 v 在 x 方向或 z 方向上坐标相同
     // c 是 road 数目，允许 1 或 2 两种取值（也许之后会增加）
@@ -42,5 +47,5 @@ export default {
         { i: 0, x: -1, z: 1.6, facing: Math.PI },
         { i: 0, x: 1, z: 1.6, facing: Math.PI },
     ],
-    endPoint: { i: 3, x: 0, z: 0, facing: Math.PI },
+    endPoint: { i: 3, x: 0, z: 0, facing: Math.PI / 2 },
 };

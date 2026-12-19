@@ -21,6 +21,7 @@ class InputHandler {
         this.gpMove = { f: 0, r: 0 };
         this.mouseDx = 0;
         this.mouseDy = 0;
+        this.zoomDelta = 0;
         this.isPointerLocked = false;
         this.wasPointerLocked = false;
 
@@ -67,6 +68,12 @@ class InputHandler {
             this.mouseDx += e.movementX;
             this.mouseDy += e.movementY;
         });
+        window.addEventListener('wheel', e => {
+            if (this.game.state !== 'playing') return;
+            e.preventDefault();
+            this.switchDevice('keyboard');
+            this.zoomDelta += Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 120) * 0.012;
+        }, { passive: false });
     }
 
     requestPointerLock() {
@@ -174,6 +181,12 @@ class InputHandler {
                 const rs = applyDeadzone(rx, ry);
                 this.mouseDx += rs.x * 1300 * frameDt;
                 this.mouseDy += rs.y * 900 * frameDt;
+
+                const zoomOut = gp.buttons[4]?.pressed ? 1 : 0; // LB
+                const zoomIn = gp.buttons[5]?.pressed ? 1 : 0;  // RB
+                if (zoomOut || zoomIn) {
+                    this.zoomDelta += (zoomOut - zoomIn) * 14 * frameDt;
+                }
             } else if (this.game.UI) {
                 if (just[12] || stickU) this.game.UI.moveSelection(0, -1);
                 if (just[13] || stickD) this.game.UI.moveSelection(0, 1);
@@ -236,12 +249,19 @@ class InputHandler {
         return d;
     }
 
+    takeZoomDelta() {
+        const z = this.zoomDelta;
+        this.zoomDelta = 0;
+        return z;
+    }
+
     reset() {
         this.held.clear();
         this.pressed.clear();
         this.gpMove.f = 0;
         this.gpMove.r = 0;
         this.mouseDx = this.mouseDy = 0;
+        this.zoomDelta = 0;
     }
 }
 

@@ -18,7 +18,7 @@ class Key{
     }
 
     loadModel() {
-        this.root = this.game.assets.key.clone();
+        this.root = this.game.assets.get('key').clone();
         this.levelManager.levelRoot.add(this.root);
     }
 

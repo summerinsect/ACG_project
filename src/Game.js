@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { AssetsManager } from './AssetsManager.js';
 import { AudioManager } from './AudioManager.js';
 import { LevelManager } from './LevelManager.js';
@@ -27,18 +32,18 @@ class Game {
         this.camera = this.followCamera.camera;
 
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0xaaaaaa);
+        this.scene.fog = new THREE.FogExp2(0x111a2e, 0.0032);
 
-        const ambient = new THREE.HemisphereLight(0xffffff, 0x8899aa, 2);
-        this.scene.add(ambient);
+        this.backgroundReady = false;
 
-        const light = new THREE.DirectionalLight(0xffffff, 3);
-        light.position.set(5, 10, 7);
-        this.scene.add(light);
+        // 暗夜冷蓝月光天光 + 深靛蓝地面反射，保持暗部层次与冷暖反差
+        const hemiLight = new THREE.HemisphereLight(0x6ea6ff, 0x243462, 0.80);
+        this.scene.add(hemiLight);
 
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
-        this.renderer.setPixelRatio(window.devicePixelRatio);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.setLight();
         this.canvas = this.renderer.domElement;
         container.appendChild(this.canvas);
 
@@ -59,6 +64,36 @@ class Game {
 
         this.currentIndex = null;
         this.levelManager = null;
+    }
+
+    setLight() {
+        this.renderer.toneMapping = THREE.AgXToneMapping;
+        this.renderer.toneMappingExposure = 1.12;
+
+        const renderTarget = new THREE.WebGLRenderTarget(
+            window.innerWidth,
+            window.innerHeight,
+            { type: THREE.HalfFloatType, samples: 4 }
+        );
+
+        this.composer = new EffectComposer(this.renderer, renderTarget);
+        this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.composer.setSize(window.innerWidth, window.innerHeight);
+
+        this.composer.addPass(new RenderPass(this.scene, this.camera));
+
+        const bloomPass = new UnrealBloomPass(
+            new THREE.Vector2(window.innerWidth, window.innerHeight),
+            0.20,
+            0.45,
+            1.35
+        );
+        this.composer.addPass(bloomPass);
+
+        this.composer.addPass(new OutputPass());
+
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
     }
 
     initUI() {
@@ -180,9 +215,138 @@ class Game {
     resize() {
         this.followCamera.resize();
         this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.composer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    loadSkyBox() {
+        const texLoader = new THREE.TextureLoader();
+        texLoader.load('/skybox.png', (skyTex) => {
+            skyTex.mapping = THREE.EquirectangularReflectionMapping;
+            skyTex.colorSpace = THREE.SRGBColorSpace;
+
+            this.scene.background = skyTex;
+            this.scene.backgroundIntensity = 0.85;
+
+            this.scene.environment = skyTex;
+            this.scene.environmentIntensity = 0.22;
+        })
+    }
+
+    loadBackground() {
+        this.background = this.assets.get('background').clone();
+        this.scene.add(this.background);
+
+        this.background.traverse((child) => {
+            if (child.isMesh) {
+                const matName = child.material?.name || '';
+                const isLightDecor = matName === '灯带' || matName === '灯';
+                child.receiveShadow = !isLightDecor;
+                child.castShadow = !isLightDecor && child.name !== '平面' && child.name !== '村落小路';
+            }
+
+            // 关闭路灯玻璃透射，避免每帧触发全场景二次渲染，同时保持暖光自发光
+            if (child.isMesh && child.material?.name === '路灯玻璃') {
+                const mat = child.material;
+                mat.transmission = 0;
+                mat.color.set('#ffdf9e');
+                mat.emissive.set('#ffb347');
+                mat.emissiveIntensity = 2.5;
+                mat.roughness = 0.25;
+            }
+
+            if (child.isMesh && child.material?.name === '发光门窗') {
+                const mat = child.material;
+                mat.emissive.set('#ffba4a');
+                mat.emissiveIntensity = 2.4;
+            }
+
+            if (child.isMesh && child.material?.name === '灯') {
+                const mat = child.material;
+                mat.emissiveIntensity = 3.0;
+            }
+
+            if (child.isMesh && child.material?.name === '圣诞树顶') {
+                const mat = child.material;
+                mat.emissiveIntensity = 1.65;
+            }
+
+            if (child.isMesh && child.name == '村落小路') {
+                const mat = child.material;
+                const rampColor = new THREE.Color('#c6f0ff');
+
+                mat.onBeforeCompile = (shader) => {
+                    shader.uniforms.uRampColor = { value: rampColor };
+                    shader.fragmentShader =
+                        'uniform vec3 uRampColor;\n' +
+                        shader.fragmentShader.replace(
+                            '#include <map_fragment>',
+                            `
+                            #include <map_fragment>
+                            float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+                            float t = clamp(lum / 0.443, 0.0, 1.0);
+                            diffuseColor.rgb = t * uRampColor;
+                            `
+                        );
+                };
+                mat.needsUpdate = true;
+            }
+
+            if (child.isPointLight) {
+                if (child.name === '点光.029') {
+                    // 中心广场适度暖白补光，保持平方衰减避免泛白
+                    child.color.set('#fff1d8');
+                    child.intensity = 80;
+                    child.decay = 2.0;
+                    child.distance = 28;
+                } else {
+                    // 外围村落暖金局部光池，适度提亮小屋与周边雪地且保留暗夜反差
+                    child.color.set('#ffae48');
+                    child.intensity = 175;
+                    child.decay = 2.0;
+                    child.distance = 27;
+                }
+            }
+
+            if (child.isDirectionalLight) {
+                // 清冷月光主光：勾勒立体感与柔和冰蓝投影，同时为外围雪地保留冷色调
+                child.color.set('#b8d6ff');
+                child.intensity = 0.95;
+                child.castShadow = true;
+                child.shadow.mapSize.set(2048, 2048);
+                child.shadow.radius = 3.8;
+                child.shadow.bias = -0.0005;
+                child.shadow.normalBias = 0.04;
+                const d = 36;
+                child.shadow.camera.left = -d;
+                child.shadow.camera.right = d;
+                child.shadow.camera.top = d;
+                child.shadow.camera.bottom = -d;
+                child.shadow.camera.near = 0.5;
+                child.shadow.camera.far = 200;
+            }
+        });
+
+        // 补足北侧圣诞树与南侧路灯处的局部暖金光池
+        const extraWarmLights = [
+            { pos: [0, 4.6, -22.5], color: '#ffb452', intensity: 115, distance: 24 },
+            { pos: [-14.5, 3.6, 16.5], color: '#ffae48', intensity: 105, distance: 22 },
+            { pos: [17.0, 3.6, 16.5], color: '#ffae48', intensity: 105, distance: 22 },
+        ];
+        for (const cfg of extraWarmLights) {
+            const pl = new THREE.PointLight(cfg.color, cfg.intensity, cfg.distance, 2.0);
+            pl.position.set(...cfg.pos);
+            this.background.add(pl);
+        }
     }
 
     render(time) {
+        if (this.backgroundReady == false) {
+            if (this.assetsManager.ready.get('background') == false) return;
+            this.backgroundReady = true;
+            this.loadBackground();
+            this.loadSkyBox();
+        }
+
         if (this.lastTime == null) this.lastTime = time;
         const frameDt = Math.min((time - this.lastTime) / 1000, 0.25);
         this.lastTime = time;
@@ -193,7 +357,7 @@ class Game {
             this.accumulator += frameDt;
             while (this.accumulator >= this.TICK) {
                 this.accumulator -= this.TICK;
-                    this.levelManager.tick();
+                this.levelManager.tick();
                 this.tickCount++;
             }
 
@@ -201,15 +365,19 @@ class Game {
             this.levelManager.update(alpha);
 
             const mouse = this.inputHandler.takeMouseDelta();
+            const zoomDelta = this.inputHandler.takeZoomDelta();
             const player = this.levelManager.player;
             const moveInput = this.levelManager.recording ? this.inputHandler.getMove() : { f: 0, r: 0 };
             this.followCamera.update(frameDt, mouse, player.target, {
                 facing: player.root.rotation.y,
                 moveInput,
+                zoomDelta,
             });
+        } else if (!this.levelManager) {
+            this.followCamera.updateMenuOrbit(frameDt);
         }
 
-        this.renderer.render(this.scene, this.camera);
+        this.composer.render();
     }
 }
 

@@ -152,6 +152,8 @@ class LevelManager {
             console.error(`invalid round ${round}, only ${this.recordedStates.length} recorded states available`);
         }
         this.round = round;
+        this.round = round;
+        // this.setHudTextWhenPreparing();
         this.recording = false;
         this.tickCount = 0;
         this.canPickSomeKey = false;

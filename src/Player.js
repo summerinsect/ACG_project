@@ -18,7 +18,7 @@ class Player {
     }
 
     load() {
-        this.root = this.game.assets.snowman.clone();
+        this.root = this.game.assets.get('snowman').clone();
         this.levelManager.levelRoot.add(this.root);
     }
 

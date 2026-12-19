@@ -4,7 +4,7 @@ import { PressurePlate } from './PressurePlate.js';
 
 class Platform{
     constructor(levelManager, index) {
-        this.mesh = levelManager.game.assets.platform.clone();
+        this.mesh = levelManager.game.assets.get('platform').clone();
         this.mesh.position.set(levelManager.platformInfo[index].x, 0, levelManager.platformInfo[index].z);
         levelManager.levelRoot.add(this.mesh);
     }

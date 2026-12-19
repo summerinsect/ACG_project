@@ -36,5 +36,5 @@ export default {
         { i: 0, x: -1, z: 1.6, facing: Math.PI },
         { i: 0, x: 1, z: 1.6, facing: Math.PI },
     ],
-    endPoint: { i: 1, x: 0, z: 0, facing: Math.PI / 2 },
+    endPoint: { i: 1, x: 0, z: 0, facing: 0 },
 };
