@@ -11,7 +11,7 @@ import { FollowCamera } from './FollowCamera.js';
 import { InputHandler } from './InputHandler.js';
 import { UI } from './UI.js';
 import { VisualEffects } from './VisualEffects.js';
-import { loadProgress, saveProgress, clearProgress } from './ProgressManager.js';
+import { loadProgress, saveProgress, clearProgress, setUnlockAll } from './ProgressManager.js';
 
 const levelModules = import.meta.glob('./Levels/Level*.js', { eager: true, import: 'default' });
 const levels = Object.entries(levelModules).map(([path, data]) => ({
@@ -99,6 +99,7 @@ class Game {
             initialDevice: this.inputHandler.device,
             initialBgm: this.audio.bgmEnabled,
             initialSfx: this.audio.sfxEnabled,
+            initialUnlockAll: this.progress.unlockAll,
             toggleBgm: () => {
                 this.audio.setBgmEnabled(!this.audio.bgmEnabled);
                 this.UI.setAudioState(this.audio.bgmEnabled, this.audio.sfxEnabled);
@@ -106,6 +107,11 @@ class Game {
             toggleSfx: () => {
                 this.audio.setSfxEnabled(!this.audio.sfxEnabled);
                 this.UI.setAudioState(this.audio.bgmEnabled, this.audio.sfxEnabled);
+            },
+            toggleUnlockAll: () => {
+                setUnlockAll(this.progress, !this.progress.unlockAll);
+                this.UI.setUnlockAllState(this.progress.unlockAll);
+                this.UI.refreshLevelSelect(levels, this.progress);
             },
             selectLevel: () => {
                 this.UI.refreshLevelSelect(levels, this.progress);
@@ -130,6 +136,7 @@ class Game {
             },
             startLevel: index => {
                 this.currentIndex = index;
+                this.vfx?.clearWinCelebration();
                 if (this.levelManager) this.scene.remove(this.levelManager.levelRoot);
                 this.levelManager = new LevelManager(this, index);
                 this.levelManager.initLevel();
@@ -219,7 +226,7 @@ class Game {
 
     loadSkyBox() {
         const texLoader = new THREE.TextureLoader();
-        texLoader.load('/skybox.png', (skyTex) => {
+        texLoader.load(`${import.meta.env.BASE_URL}skybox.png`, (skyTex) => {
             skyTex.mapping = THREE.EquirectangularReflectionMapping;
             skyTex.colorSpace = THREE.SRGBColorSpace;
 

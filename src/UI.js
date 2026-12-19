@@ -92,12 +92,15 @@ class UI {
                     this.bgmBtn = el('button', { onclick: actions.toggleBgm }),
                     this.sfxBtn = el('button', { onclick: actions.toggleSfx }),
                 ]),
+                el('div', { className: 'settings-label', textContent: '关卡' }),
+                this.unlockAllBtn = el('button', { onclick: actions.toggleUnlockAll }),
                 el('button', { className: 'secondary', textContent: '返回', onclick: actions.backFromSettings }),
                 makeGamepadFooter(),
             ]),
             paused: el('div', { className: 'overlay' }, [
                 el('h2', { textContent: '已暂停' }),
                 el('button', { textContent: '继续', onclick: actions.resume }),
+                el('button', { textContent: '重新开始本关', onclick: actions.restart }),
                 el('button', { textContent: '设置', onclick: actions.openSettings }),
                 el('button', { textContent: '返回选关', onclick: actions.selectLevel }),
                 makeGamepadFooter(),
@@ -112,6 +115,7 @@ class UI {
             lose: el('div', { className: 'overlay' }, [
                 el('h2', { textContent: '失败！' }),
                 el('button', { textContent: '重试最后一轮', onclick: actions.retry }),
+                el('button', { textContent: '重新开始本关', onclick: actions.restart }),
                 el('button', { textContent: '返回选关', onclick: actions.selectLevel }),
                 makeGamepadFooter(),
             ]),
@@ -132,6 +136,7 @@ class UI {
             document.body.append(screen);
         }
         this.setAudioState(actions.initialBgm ?? true, actions.initialSfx ?? true);
+        this.setUnlockAllState(actions.initialUnlockAll ?? false);
         this.setDevice(this.device);
     }
 
@@ -152,6 +157,11 @@ class UI {
         this.bgmBtn.classList.toggle('active-option', bgmEnabled);
         this.sfxBtn.textContent = `音效：${sfxEnabled ? '开' : '关'}`;
         this.sfxBtn.classList.toggle('active-option', sfxEnabled);
+    }
+
+    setUnlockAllState(unlockAll) {
+        this.unlockAllBtn.textContent = `解锁全部关卡：${unlockAll ? '开' : '关'}`;
+        this.unlockAllBtn.classList.toggle('active-option', unlockAll);
     }
 
     setDevice(device) {

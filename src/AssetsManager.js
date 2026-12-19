@@ -20,7 +20,7 @@ class AssetsManager {
 
         name.forEach(assetName => {
             loader.load(
-                `/models/${assetName}.glb`,
+                `${import.meta.env.BASE_URL}models/${assetName}.glb`,
                 gltf => {
                     console.log(`Loaded ${assetName}`);
                     gltf.scene.traverse((child) => {
