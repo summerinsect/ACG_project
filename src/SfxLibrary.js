@@ -8,6 +8,7 @@ export const SFX_CONFIG = {
     roundEnd:    { volume: 0.48, cooldown: 120, pitchJitter: 0 },
     roundRewind: { volume: 0.50, cooldown: 120, pitchJitter: 0 },
     win:         { volume: 0.62, cooldown: 300, pitchJitter: 0 },
+    firework:    { volume: 0.58, cooldown: 300, pitchJitter: 0.02 },
     lose:        { volume: 0.55, cooldown: 300, pitchJitter: 0 },
 };
 
@@ -166,6 +167,18 @@ const SYNTH_PRESETS = {
                 gain: isLast ? 0.34 : 0.26,
                 rate,
             });
+        });
+    },
+    firework(ctx, dest, rate) {
+        // 轻快礼花绽放（三簇柔和气爆 + 钟琴星尘闪烁）
+        const burstDelays = [0, 0.14, 0.28];
+        burstDelays.forEach((d, idx) => {
+            playSine(ctx, dest, { freq: 180 + idx * 28, endFreq: 68, delay: d, attack: 0.002, duration: 0.09, gain: 0.28, rate });
+            playNoiseTap(ctx, dest, { delay: d + 0.004, duration: 0.055, filterFreq: 2200 + idx * 500, q: 0.9, gain: 0.22 });
+        });
+        const sparkles = [783.99, 1046.50, 1318.51, 1567.98, 2093.00];
+        sparkles.forEach((f, i) => {
+            playCelesta(ctx, dest, f, { delay: 0.05 + i * 0.07, duration: 0.36, gain: 0.24, rate });
         });
     },
     lose(ctx, dest, rate) {

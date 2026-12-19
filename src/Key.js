@@ -7,18 +7,48 @@ class Key{
     constructor(levelManager, index) {
         this.levelManager = levelManager;
         this.game = this.levelManager.game;
+        this.materials = [];
         this.loadModel();
         this.index = index;
         this.setToInitialPosition();
         this.rotationSpeed = Math.PI * 0.4; // 5 秒转一圈
         this.prevRotation = 0;
         this.currentRotation = 0;
-        this.assignedAgent = -1;
+        this._assignedAgent = -1;
         this.taken = false;
+    }
+
+    get assignedAgent() {
+        return this._assignedAgent;
+    }
+
+    set assignedAgent(agentIndex) {
+        this._assignedAgent = agentIndex;
+        const reserved = agentIndex !== -1;
+        for (const mat of this.materials) {
+            const nextOpacity = reserved ? 0.5 : 1.0;
+            if (mat.transparent !== reserved) {
+                mat.transparent = reserved;
+                mat.needsUpdate = true;
+            }
+            mat.opacity = nextOpacity;
+        }
     }
 
     loadModel() {
         this.root = this.game.assets.get('key').clone();
+        this.root.scale.setScalar(Layout.keyScale);
+        const clonedMap = new Map();
+        this.root.traverse((child) => {
+            if (!child.isMesh || !child.material) return;
+            const src = child.material;
+            if (!clonedMap.has(src)) {
+                const cloned = src.clone();
+                clonedMap.set(src, cloned);
+                this.materials.push(cloned);
+            }
+            child.material = clonedMap.get(src);
+        });
         this.levelManager.levelRoot.add(this.root);
     }
 
@@ -41,10 +71,12 @@ class Key{
         this.root.visible = true;
     }
 
-    tick() {
+    tick(recording = true) {
         this.prevRotation = this.currentRotation;
         this.currentRotation += this.rotationSpeed * this.game.TICK;
-        this.levelManager.canPickSomeKey |= this.checkPick();
+        if (recording) {
+            this.levelManager.canPickSomeKey |= this.checkPick();
+        }
     }
 
     update(alpha) {

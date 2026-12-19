@@ -12,6 +12,7 @@ export const Layout = Object.freeze({
     pressurePlateRadius: 0.442,
     // pressurePlateThickness: 0.1,
     keyHeight: 0.5,
+    keyScale: 1.85,
     keyPickDist: 0.5,
     playerRadius: 0.3,
     agentRadius: 0.3,

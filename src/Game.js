@@ -10,7 +10,8 @@ import { LevelManager } from './LevelManager.js';
 import { FollowCamera } from './FollowCamera.js';
 import { InputHandler } from './InputHandler.js';
 import { UI } from './UI.js';
-import { loadProgress, saveProgress, clearProgress } from './ProgressManager.js';
+import { VisualEffects } from './VisualEffects.js';
+import { loadProgress, saveProgress, clearProgress, setUnlockAll } from './ProgressManager.js';
 
 const levelModules = import.meta.glob('./Levels/Level*.js', { eager: true, import: 'default' });
 const levels = Object.entries(levelModules).map(([path, data]) => ({
@@ -43,9 +44,10 @@ class Game {
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.renderer.setSize(window.innerWidth, window.innerHeight);
-        this.setLight();
         this.canvas = this.renderer.domElement;
         container.appendChild(this.canvas);
+        this.vfx = new VisualEffects(this);
+        this.setLight();
 
         this.renderer.setAnimationLoop(this.render.bind(this));
 
@@ -70,17 +72,12 @@ class Game {
         this.renderer.toneMapping = THREE.AgXToneMapping;
         this.renderer.toneMappingExposure = 1.12;
 
-        const renderTarget = new THREE.WebGLRenderTarget(
-            window.innerWidth,
-            window.innerHeight,
-            { type: THREE.HalfFloatType, samples: 4 }
-        );
-
-        this.composer = new EffectComposer(this.renderer, renderTarget);
+        // 4x MSAA 已由 VisualEffects.sceneTarget 承担，这里用标准 HalfFloat 缓冲承接线性 HDR 后处理
+        this.composer = new EffectComposer(this.renderer);
         this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.composer.setSize(window.innerWidth, window.innerHeight);
 
-        this.composer.addPass(new RenderPass(this.scene, this.camera));
+        this.composer.addPass(this.vfx.createComposerPass());
 
         const bloomPass = new UnrealBloomPass(
             new THREE.Vector2(window.innerWidth, window.innerHeight),
@@ -102,6 +99,7 @@ class Game {
             initialDevice: this.inputHandler.device,
             initialBgm: this.audio.bgmEnabled,
             initialSfx: this.audio.sfxEnabled,
+            initialUnlockAll: this.progress.unlockAll,
             toggleBgm: () => {
                 this.audio.setBgmEnabled(!this.audio.bgmEnabled);
                 this.UI.setAudioState(this.audio.bgmEnabled, this.audio.sfxEnabled);
@@ -109,6 +107,11 @@ class Game {
             toggleSfx: () => {
                 this.audio.setSfxEnabled(!this.audio.sfxEnabled);
                 this.UI.setAudioState(this.audio.bgmEnabled, this.audio.sfxEnabled);
+            },
+            toggleUnlockAll: () => {
+                setUnlockAll(this.progress, !this.progress.unlockAll);
+                this.UI.setUnlockAllState(this.progress.unlockAll);
+                this.UI.refreshLevelSelect(levels, this.progress);
             },
             selectLevel: () => {
                 this.UI.refreshLevelSelect(levels, this.progress);
@@ -133,6 +136,7 @@ class Game {
             },
             startLevel: index => {
                 this.currentIndex = index;
+                this.vfx?.clearWinCelebration();
                 if (this.levelManager) this.scene.remove(this.levelManager.levelRoot);
                 this.levelManager = new LevelManager(this, index);
                 this.levelManager.initLevel();
@@ -202,6 +206,7 @@ class Game {
         if (next == 'menu' || next == 'levelSelect') {
             if (this.levelManager) this.scene.remove(this.levelManager.levelRoot);
             this.levelManager = null;
+            this.vfx?.clearWinCelebration();
         }
 
         if (next === 'playing') {
@@ -216,11 +221,12 @@ class Game {
         this.followCamera.resize();
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.composer.setSize(window.innerWidth, window.innerHeight);
+        this.vfx.resize();
     }
 
     loadSkyBox() {
         const texLoader = new THREE.TextureLoader();
-        texLoader.load('/skybox.png', (skyTex) => {
+        texLoader.load(`${import.meta.env.BASE_URL}skybox.png`, (skyTex) => {
             skyTex.mapping = THREE.EquirectangularReflectionMapping;
             skyTex.colorSpace = THREE.SRGBColorSpace;
 
@@ -363,6 +369,7 @@ class Game {
 
             const alpha = this.accumulator / this.TICK;
             this.levelManager.update(alpha);
+            this.levelManager.updateVisuals(frameDt);
 
             const mouse = this.inputHandler.takeMouseDelta();
             const zoomDelta = this.inputHandler.takeZoomDelta();
@@ -377,7 +384,7 @@ class Game {
             this.followCamera.updateMenuOrbit(frameDt);
         }
 
-        this.composer.render();
+        this.composer.render(frameDt);
     }
 }
 

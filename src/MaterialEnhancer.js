@@ -320,6 +320,94 @@ export function enhanceCottageMaterial(mat) {
     return mat;
 }
 
+let sharedIceSnowmanMat = null;
+let sharedIceHatMat = null;
+
+export function createIceSnowmanHatMaterial() {
+    if (sharedIceHatMat) return sharedIceHatMat;
+
+    sharedIceHatMat = new THREE.MeshStandardMaterial({
+        name: '冰蓝分身帽子',
+        color: new THREE.Color('#f294aa'),
+        roughness: 0.90,
+        metalness: 0.0,
+    });
+    return sharedIceHatMat;
+}
+
+export function createIceSnowmanMaterial() {
+    if (sharedIceSnowmanMat) return sharedIceSnowmanMat;
+
+    const mat = new THREE.MeshPhysicalMaterial({
+        name: '冰蓝分身雪球',
+        color: new THREE.Color('#4ec4ff'),
+        roughness: 0.65,
+        metalness: 0.0,
+        ior: 1.31,
+        reflectivity: 0.5,
+        clearcoat: 0,
+        envMapIntensity: 1.4,
+        transparent: false,
+    });
+
+    mat.customProgramCacheKey = () => 'ice-snowman-v4';
+    mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+            .replace(
+                '#include <common>',
+                /* glsl */ `
+                #include <common>
+                varying vec3 vIceWorldNormal;
+                `
+            )
+            .replace(
+                '#include <worldpos_vertex>',
+                /* glsl */ `
+                #include <worldpos_vertex>
+                vIceWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+                `
+            );
+
+        shader.fragmentShader = shader.fragmentShader
+            .replace(
+                '#include <common>',
+                /* glsl */ `
+                #include <common>
+                varying vec3 vIceWorldNormal;
+                `
+            )
+            .replace(
+                '#include <color_fragment>',
+                /* glsl */ `
+                #include <color_fragment>
+                vec3 iceWN0 = normalize(vIceWorldNormal);
+                float iceTopGrad = smoothstep(-0.6, 0.85, iceWN0.y);
+                diffuseColor.rgb *= mix(vec3(0.62, 0.86, 1.08), vec3(0.95, 1.05, 1.12), iceTopGrad);
+                `
+            )
+            .replace(
+                '#include <lights_fragment_end>',
+                /* glsl */ `
+                #include <lights_fragment_end>
+                float iceNdotV = clamp(dot(normal, geometryViewDir), 0.0, 1.0);
+                float iceFresnel = pow(1.0 - iceNdotV, 2.5);
+                float iceCore = pow(iceNdotV, 1.6);
+
+                // 清掉点光/方向光在球面聚出的圆形直接高光斑，只保留清透冰蓝色调与柔和边缘冰光
+                reflectedLight.directSpecular = vec3(0.0);
+                vec3 iceWN = normalize(vIceWorldNormal);
+                float bottomCaustic = smoothstep(0.15, -0.75, iceWN.y);
+                reflectedLight.indirectDiffuse += vec3(0.05, 0.24, 0.36) * bottomCaustic * (0.4 + 0.6 * iceCore);
+                reflectedLight.indirectSpecular += vec3(0.45, 0.82, 1.12) * iceFresnel;
+                `
+            );
+    };
+
+    mat.needsUpdate = true;
+    sharedIceSnowmanMat = mat;
+    return mat;
+}
+
 export function enhanceModelMaterials(assetName, root) {
     const isSnowman = assetName === 'snowman';
     let sharedGroundSnow = null;
