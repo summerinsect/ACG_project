@@ -188,6 +188,7 @@ class LevelManager {
     retryThisRound(force = false) {
         if (!this.recording && !force) return;
         this.game.audio.playSfx('roundRewind');
+        this.game.vfx?.triggerRewind();
         this.recording = false;
         this.prepareRound(this.round);
     }
@@ -195,6 +196,7 @@ class LevelManager {
     cancelLastRound() {
         if (this.recording == true || this.round <= 0) return;
         this.game.audio.playSfx('roundRewind');
+        this.game.vfx?.triggerRewind();
         this.recording = true;
         this.prepareRound(this.round - 1);
     }

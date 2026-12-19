@@ -10,6 +10,7 @@ import { LevelManager } from './LevelManager.js';
 import { FollowCamera } from './FollowCamera.js';
 import { InputHandler } from './InputHandler.js';
 import { UI } from './UI.js';
+import { VisualEffects } from './VisualEffects.js';
 import { loadProgress, saveProgress, clearProgress } from './ProgressManager.js';
 
 const levelModules = import.meta.glob('./Levels/Level*.js', { eager: true, import: 'default' });
@@ -43,9 +44,10 @@ class Game {
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.renderer.setSize(window.innerWidth, window.innerHeight);
-        this.setLight();
         this.canvas = this.renderer.domElement;
         container.appendChild(this.canvas);
+        this.vfx = new VisualEffects(this);
+        this.setLight();
 
         this.renderer.setAnimationLoop(this.render.bind(this));
 
@@ -70,17 +72,12 @@ class Game {
         this.renderer.toneMapping = THREE.AgXToneMapping;
         this.renderer.toneMappingExposure = 1.12;
 
-        const renderTarget = new THREE.WebGLRenderTarget(
-            window.innerWidth,
-            window.innerHeight,
-            { type: THREE.HalfFloatType, samples: 4 }
-        );
-
-        this.composer = new EffectComposer(this.renderer, renderTarget);
+        // 4x MSAA 已由 VisualEffects.sceneTarget 承担，这里用标准 HalfFloat 缓冲承接线性 HDR 后处理
+        this.composer = new EffectComposer(this.renderer);
         this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.composer.setSize(window.innerWidth, window.innerHeight);
 
-        this.composer.addPass(new RenderPass(this.scene, this.camera));
+        this.composer.addPass(this.vfx.createComposerPass());
 
         const bloomPass = new UnrealBloomPass(
             new THREE.Vector2(window.innerWidth, window.innerHeight),
@@ -216,6 +213,7 @@ class Game {
         this.followCamera.resize();
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.composer.setSize(window.innerWidth, window.innerHeight);
+        this.vfx.resize();
     }
 
     loadSkyBox() {
@@ -377,7 +375,7 @@ class Game {
             this.followCamera.updateMenuOrbit(frameDt);
         }
 
-        this.composer.render();
+        this.composer.render(frameDt);
     }
 }
 
