@@ -149,6 +149,7 @@ class Game {
                 const fromMenu = !this.levelManager;
                 this.currentIndex = index;
                 this.vfx?.clearWinCelebration();
+                this.UI.setRoundFade(0);
                 if (this.levelManager) this.scene.remove(this.levelManager.levelRoot);
                 this.levelManager = new LevelManager(this, index);
                 this.levelManager.initLevel(playIntro, fromMenu);
@@ -228,6 +229,9 @@ class Game {
             if (this.levelManager) this.scene.remove(this.levelManager.levelRoot);
             this.levelManager = null;
             this.vfx?.clearWinCelebration();
+            this.UI.setRoundFade(0);
+        } else if (next === 'win' || next === 'lose') {
+            this.UI.setRoundFade(0);
         }
 
         if (next === 'playing') {

@@ -20,11 +20,13 @@ const BOB_AMP_Y = 0.014;
 const TRAUMA_DECAY = 4.2;
 const SHAKE_MAX_OFFSET = 0.14;
 
-// 主菜单/非游玩界面全景慢速环绕参数
+// 主菜单/非游玩界面全景视角（在小角度内轻缓来回摆动，始终保持村落正面构图）
 const MENU_ORBIT_CENTER = new THREE.Vector3(0, 1.2, -3);
 const MENU_ORBIT_RADIUS = 44;
 const MENU_ORBIT_HEIGHT = 20;
-const MENU_ORBIT_SPEED = 0.055;
+const MENU_BASE_ANGLE = 0.15;
+const MENU_SWAY_AMP = 0.14;
+const MENU_SWAY_SPEED = 0.22;
 
 class FollowCamera {
     constructor() {
@@ -43,7 +45,8 @@ class FollowCamera {
         this.initialized = false;
         this.manualCooldown = 0;
         this.mouseSensitivity = 0.0014;
-        this.menuOrbitAngle = 0.15;
+        this.menuOrbitAngle = MENU_BASE_ANGLE;
+        this.menuIdleTime = 0;
 
         this.bobPhase = 0;
         this.bobWeight = 0;
@@ -70,7 +73,10 @@ class FollowCamera {
     }
 
     updateMenuOrbit(frameDt) {
-        this.menuOrbitAngle = wrapAngle(this.menuOrbitAngle + frameDt * MENU_ORBIT_SPEED);
+        this.menuIdleTime += frameDt;
+        this.menuOrbitAngle = wrapAngle(
+            MENU_BASE_ANGLE + Math.sin(this.menuIdleTime * MENU_SWAY_SPEED) * MENU_SWAY_AMP
+        );
         this.camera.position.set(
             MENU_ORBIT_CENTER.x + Math.sin(this.menuOrbitAngle) * MENU_ORBIT_RADIUS,
             MENU_ORBIT_HEIGHT,
