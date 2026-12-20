@@ -1,7 +1,7 @@
 export default {
     levelName: "关卡 8",
     maxAgent: 2,
-    maxRoundTime: 30,
+    maxRoundTime: 20,
     // 坐标 (x, z) 必须是 platformInterval 的整数倍
     platformInfo: [
         { x: -7, z: -7 },

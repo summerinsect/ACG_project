@@ -70,7 +70,7 @@ class UI {
 
         this.screens = {
             menu: el('div', { className: 'overlay' }, [
-                el('h1', { textContent: '门' }),
+                el('h1', { textContent: '（一个精妙的标题）' }),
                 el('button', { textContent: '开始游戏', onclick: actions.selectLevel }),
                 el('button', { textContent: '设置', onclick: actions.openSettings }),
                 el('button', { textContent: '操作说明', onclick: actions.guide }),
