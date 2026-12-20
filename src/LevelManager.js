@@ -8,6 +8,15 @@ import { Player } from './Player.js'
 import { Agent } from './Agent.js'
 import { EndPointSign } from './EndPointSign.js'
 
+const UNUSED_PLATFORM_Y = -1.25;
+const INTRO_HIDE_Y = -2.65;
+const INTRO_DURATION = 1.75;
+
+function easeOutBack(t, s = 1.35) {
+    const c = t - 1;
+    return 1 + (s + 1) * c * c * c + s * c * c;
+}
+
 class LevelManager {
     constructor(game, levelId) {
         this.game = game;
@@ -34,6 +43,8 @@ class LevelManager {
         this.nearLockedKeyDoor = false;
         this.celebrating = false;
         this.celebrateTimer = 0;
+        this.entering = false;
+        this.introAnim = null;
     }
 
     loadLevelData(levelId) {
@@ -50,21 +61,41 @@ class LevelManager {
         this.endPoint = this.levelData.endPoint;
     }
 
-    initLevel() {
+    initLevel(playIntro = true, fromMenu = false) {
         this.loadLevelData(this.levelId);
+
+        // 标记参与道路、起点、终点、机关或钥匙的平台；其余空平台降低高度形成层次
+        const usedPlatforms = new Set();
+        this.roadInfo.forEach(info => {
+            usedPlatforms.add(info.u);
+            usedPlatforms.add(info.v);
+        });
+        this.startPoint.forEach(sp => usedPlatforms.add(sp.i));
+        usedPlatforms.add(this.endPoint.i);
+        this.pressurePlateInfo.forEach(pp => usedPlatforms.add(pp.i));
+        this.keyInfo.forEach(k => usedPlatforms.add(k.i));
+
         this.platformInfo.forEach((info, index) => {
-            const platform = new Platform(this, index);
+            const used = usedPlatforms.has(index);
+            const platform = new Platform(this, index, {
+                used,
+                restY: used ? 0 : UNUSED_PLATFORM_Y,
+            });
             this.platforms.push(platform);
         });
+
+        const roadEndpoints = [];
         this.roadInfo.forEach((info, index) => {
             if (info.c == 1) {
                 const road = new Road(this, index, 0);
                 this.roads.push(road);
+                roadEndpoints.push({ u: info.u, v: info.v });
             }
             else if (info.c == 2) {
                 const r1 = new Road(this, index, -1);
                 const r2 = new Road(this, index, 1);
                 this.roads.push(r1, r2);
+                roadEndpoints.push({ u: info.u, v: info.v }, { u: info.u, v: info.v });
             }
             else {
                 console.error(`Road ${index} has invalid c value: ${info.c}`);
@@ -88,8 +119,121 @@ class LevelManager {
             const agent = new Agent(this, i);
             this.agents.push(agent);
         }
+
+        if (playIntro) {
+            this.startIntroAnimation(roadEndpoints);
+            this.game.followCamera.startIntro(this.player.target, this.player.state.facing, INTRO_DURATION, fromMenu);
+        } else {
+            this.entering = false;
+            this.introAnim = null;
+            this.game.followCamera.reset(this.player.target, this.player.state.facing);
+        }
         this.refreshHud();
-        this.game.followCamera.reset(this.player.target, this.player.state.facing);
+    }
+
+    startIntroAnimation(roadEndpoints) {
+        const startPlatIdx = this.startPoint[0].i;
+        const sp = this.platformInfo[startPlatIdx];
+        const rises = [];
+        const pops = [];
+
+        const platDelays = this.platforms.map((platform, idx) => {
+            const p = this.platformInfo[idx];
+            const gridDist = Math.hypot(p.x - sp.x, p.z - sp.z) / 7;
+            const delay = 0.18 + gridDist * 0.10;
+            platform.mesh.position.y = INTRO_HIDE_Y;
+            platform.mesh.visible = false;
+            rises.push({
+                obj: platform.mesh,
+                startY: INTRO_HIDE_Y,
+                endY: platform.restY,
+                delay,
+                duration: 0.48,
+                overshoot: platform.used ? 1.35 : 1.15,
+            });
+            return delay;
+        });
+
+        const roadDelays = this.roads.map((road, idx) => {
+            const ep = roadEndpoints[idx];
+            const delay = Math.max(platDelays[ep.u], platDelays[ep.v]) + 0.14;
+            road.mesh.position.y = INTRO_HIDE_Y;
+            road.mesh.visible = false;
+            rises.push({
+                obj: road.mesh,
+                startY: INTRO_HIDE_Y,
+                endY: 0,
+                delay,
+                duration: 0.44,
+                overshoot: 1.15,
+            });
+            return delay;
+        });
+
+        const registerPop = (obj, delay, duration = 0.30) => {
+            const baseScale = obj.scale.x;
+            obj.scale.setScalar(0.001);
+            obj.visible = false;
+            pops.push({ obj, baseScale, delay, duration });
+        };
+
+        this.doors.forEach((door, idx) => {
+            const roadIdx = this.doorInfo[idx].i;
+            registerPop(door.mesh, (roadDelays[roadIdx] ?? 0.3) + 0.30, 0.30);
+        });
+        this.pressurePlates.forEach((plate, idx) => {
+            const platIdx = this.pressurePlateInfo[idx].i;
+            registerPop(plate.mesh, (platDelays[platIdx] ?? 0.2) + 0.34, 0.30);
+        });
+        this.keys.forEach((key, idx) => {
+            const platIdx = this.keyInfo[idx].i;
+            registerPop(key.root, (platDelays[platIdx] ?? 0.2) + 0.38, 0.32);
+        });
+        if (this.endPointSign) {
+            registerPop(this.endPointSign.root, (platDelays[this.endPoint.i] ?? 0.2) + 0.38, 0.34);
+        }
+        registerPop(this.player.root, platDelays[startPlatIdx] + 0.42, 0.34);
+
+        this.entering = true;
+        this.introAnim = { elapsed: 0, duration: INTRO_DURATION, rises, pops };
+    }
+
+    updateIntroAnimation(frameDt) {
+        const anim = this.introAnim;
+        if (!anim) return;
+        anim.elapsed = Math.min(anim.duration, anim.elapsed + frameDt);
+        const now = anim.elapsed;
+
+        for (const item of anim.rises) {
+            if (now < item.delay) continue;
+            item.obj.visible = true;
+            const t = Math.min(1, (now - item.delay) / item.duration);
+            const eased = easeOutBack(t, item.overshoot);
+            item.obj.position.y = item.startY + (item.endY - item.startY) * eased;
+        }
+
+        for (const item of anim.pops) {
+            if (now < item.delay) continue;
+            item.obj.visible = true;
+            const t = Math.min(1, (now - item.delay) / item.duration);
+            const s = Math.max(0.001, easeOutBack(t, 1.5)) * item.baseScale;
+            item.obj.scale.setScalar(s);
+        }
+
+        if (now >= anim.duration) {
+            for (const item of anim.rises) {
+                item.obj.visible = true;
+                item.obj.position.y = item.endY;
+            }
+            for (const item of anim.pops) {
+                item.obj.visible = true;
+                item.obj.scale.setScalar(item.baseScale);
+            }
+            this.entering = false;
+            this.introAnim = null;
+            this.game.inputHandler.reset();
+            this.refreshHud();
+        }
     }
 
     refreshHud() {
@@ -108,6 +252,7 @@ class LevelManager {
             canOpenDoor: Boolean(this.canOpenSomeDoor),
             nearLockedKeyDoor: Boolean(this.nearLockedKeyDoor),
             pointerLocked: this.game.inputHandler.isPointerLocked,
+            entering: this.entering,
         });
     }
 
@@ -141,6 +286,9 @@ class LevelManager {
     }
 
     updateVisuals(frameDt) {
+        if (this.entering) {
+            this.updateIntroAnimation(frameDt);
+        }
         if (this.endPointSign) {
             this.endPointSign.update(frameDt);
         }
@@ -219,7 +367,7 @@ class LevelManager {
     }
 
     retryThisRound(force = false) {
-        if (this.celebrating || (!this.recording && !force)) return;
+        if (this.entering || this.celebrating || (!this.recording && !force)) return;
         this.game.audio.playSfx('roundRewind');
         this.game.vfx?.triggerRewind();
         this.recording = false;
@@ -227,7 +375,7 @@ class LevelManager {
     }
 
     cancelLastRound() {
-        if (this.celebrating || this.recording == true || this.round <= 0) return;
+        if (this.entering || this.celebrating || this.recording == true || this.round <= 0) return;
         this.game.audio.playSfx('roundRewind');
         this.game.vfx?.triggerRewind();
         this.recording = true;
@@ -235,7 +383,7 @@ class LevelManager {
     }
 
     startRound() {
-        if (this.celebrating || this.recording) return;
+        if (this.entering || this.celebrating || this.recording) return;
         this.game.audio.playSfx('roundStart');
         this.recording = true;
         for (let i = 0; i < this.round; i++) {
@@ -245,7 +393,7 @@ class LevelManager {
     }
 
     endRound() {
-        if (this.celebrating || !this.recording) return;
+        if (this.entering || this.celebrating || !this.recording) return;
         this.recording = false;
         this.recordedStates.push(this.statesThisRound);
         if (this.round == this.maxAgent) {
@@ -261,7 +409,7 @@ class LevelManager {
         const playerPos = new THREE.Vector3(this.player.state.x, 0, this.player.state.z);
         const targetPos = new THREE.Vector3(this.endPoint.x + this.platformInfo[this.endPoint.i].x, 0, this.endPoint.z + this.platformInfo[this.endPoint.i].z);
         const dist = Math.hypot(playerPos.x - targetPos.x, playerPos.z - targetPos.z);
-        if (dist < 0.3) {
+        if (dist < 0.5) {
             // 触发约 1.15 秒烟花庆贺演出，演出结束后再弹出通关界面
             this.celebrating = true;
             this.celebrateTimer = 1.15;
@@ -287,7 +435,7 @@ class LevelManager {
     doorOpen(index, state) {
         this.doors.forEach(door => {
             if (door.pressurePlateIndex == index) {
-                door.opening = state;
+                door.setOpening(state);
             }
         });
     }

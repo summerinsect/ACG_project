@@ -60,7 +60,7 @@ class Agent {
             });
             this.states.openDoor.forEach(info => {
                 if (info.tick == this.tickCount) {
-                    this.levelManager.doors[info.index].openWithKeyByAgent();
+                    this.levelManager.doors[info.index].openWithKeyByAgent(this.state);
                 }
             });
             ++this.tickCount;

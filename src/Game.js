@@ -134,17 +134,18 @@ class Game {
                 clearProgress(this.progress);
                 this.UI.refreshLevelSelect(levels, this.progress);
             },
-            startLevel: index => {
+            startLevel: (index, playIntro = true) => {
+                const fromMenu = !this.levelManager;
                 this.currentIndex = index;
                 this.vfx?.clearWinCelebration();
                 if (this.levelManager) this.scene.remove(this.levelManager.levelRoot);
                 this.levelManager = new LevelManager(this, index);
-                this.levelManager.initLevel();
+                this.levelManager.initLevel(playIntro, fromMenu);
                 this.setState('playing');
                 this.inputHandler.requestPointerLock();
             },
             restart: () => {
-                this.UI.actions.startLevel(this.currentIndex);
+                this.UI.actions.startLevel(this.currentIndex, false);
             },
             nextLevel: () => {
                 this.UI.actions.startLevel(this.currentIndex + 1);

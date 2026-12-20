@@ -219,7 +219,7 @@ class InputHandler {
             }
         }
         if (this.consume(CONTROLS.primary.code)) {
-            if (this.game.state === 'playing') {
+            if (this.game.state === 'playing' && !this.game.levelManager?.entering) {
                 if (!this.game.levelManager.recording) {
                     this.game.levelManager.startRound();
                 } else {
@@ -228,12 +228,12 @@ class InputHandler {
             }
         }
         if (this.consume(CONTROLS.endRound.code)) {
-            if (this.game.state === 'playing' && this.game.levelManager.recording) {
+            if (this.game.state === 'playing' && !this.game.levelManager?.entering && this.game.levelManager.recording) {
                 this.game.levelManager.endRound();
             }
         }
         if (this.consume(CONTROLS.rewind.code)) {
-            if (this.game.state === 'playing') {
+            if (this.game.state === 'playing' && !this.game.levelManager?.entering) {
                 if (!this.game.levelManager.recording) {
                     this.game.levelManager.cancelLastRound();
                 } else {
