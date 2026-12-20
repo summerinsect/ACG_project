@@ -43,6 +43,7 @@ class UI {
         this.device = actions.initialDevice || 'keyboard';
         this.currentState = null;
         this.selectedButton = null;
+        this.loadingFadingOut = false;
         this.lastHudCache = { rounds: '', keysBar: '', prompt: '' };
         this.levelGrid = el('div', { className: 'level-grid' });
         this.guideControlsEl = el('div', { className: 'guide-controls' });
@@ -69,6 +70,25 @@ class UI {
         ]);
 
         this.screens = {
+            loading: el('div', { className: 'overlay loading-screen' }, [
+                el('div', { className: 'loading-card' }, [
+                    el('h1', { className: 'loading-title', textContent: '（一个精妙的标题）' }),
+                    el('div', { className: 'loading-bar-track' }, [
+                        this.loadingBarFill = el('div', { className: 'loading-bar-fill' }),
+                    ]),
+                    el('div', { className: 'loading-meta' }, [
+                        this.loadingStatusEl = el('span', { className: 'loading-status', textContent: '正在加载场景资源…' }),
+                        this.loadingPercentEl = el('span', { className: 'loading-percent', textContent: '0%' }),
+                    ]),
+                    this.loadingTipEl = el('div', { className: 'loading-tip hidden' }),
+                    this.loadingRetryBtn = el('button', {
+                        className: 'loading-retry hidden',
+                        textContent: '重试加载',
+                        onclick: actions.retryLoad,
+                    }),
+                ]),
+                makeGamepadFooter(),
+            ]),
             menu: el('div', { className: 'overlay' }, [
                 el('h1', { textContent: '（一个精妙的标题）' }),
                 el('button', { textContent: '开始游戏', onclick: actions.selectLevel }),
@@ -143,6 +163,7 @@ class UI {
     show(state) {
         this.currentState = state;
         for (const [name, screen] of Object.entries(this.screens)) {
+            if (name === 'loading' && this.loadingFadingOut && state !== 'loading') continue;
             screen.classList.toggle('hidden', name !== state);
         }
         if (this.device === 'gamepad') {
@@ -150,6 +171,50 @@ class UI {
         } else {
             this.setSelected(null);
         }
+    }
+
+    updateLoading({ progress = 0, loadedCount = 0, totalCount = 0, failedItems = [], slow = false } = {}) {
+        const pct = Math.round(Math.max(0, Math.min(1, progress)) * 100);
+        const hasError = failedItems.length > 0;
+
+        this.loadingBarFill.style.width = `${pct}%`;
+        this.loadingBarFill.classList.toggle('error', hasError);
+        this.loadingPercentEl.textContent = `${pct}%`;
+
+        if (hasError) {
+            this.loadingStatusEl.textContent = `有 ${failedItems.length} 项资源加载失败`;
+            this.loadingTipEl.textContent = `失败项：${failedItems.join('、')}，请检查网络后重试`;
+            this.loadingTipEl.classList.remove('hidden');
+            this.loadingRetryBtn.classList.remove('hidden');
+            if (this.currentState === 'loading' && this.device === 'gamepad') {
+                this.setSelected(this.loadingRetryBtn);
+            }
+        } else if (loadedCount >= totalCount && totalCount > 0) {
+            this.loadingStatusEl.textContent = '场景准备就绪';
+            this.loadingTipEl.classList.add('hidden');
+            this.loadingRetryBtn.classList.add('hidden');
+        } else {
+            this.loadingStatusEl.textContent = `正在加载场景资源（${loadedCount}/${totalCount}）…`;
+            if (slow) {
+                this.loadingTipEl.textContent = '首次加载雪夜场景约 13 MB，请耐心稍候…';
+                this.loadingTipEl.classList.remove('hidden');
+            } else {
+                this.loadingTipEl.classList.add('hidden');
+            }
+            this.loadingRetryBtn.classList.add('hidden');
+        }
+    }
+
+    fadeOutLoading() {
+        const screen = this.screens.loading;
+        if (!screen || screen.classList.contains('hidden')) return;
+        this.loadingFadingOut = true;
+        screen.classList.add('fade-out');
+        window.setTimeout(() => {
+            this.loadingFadingOut = false;
+            screen.classList.remove('fade-out');
+            screen.classList.add('hidden');
+        }, 400);
     }
 
     setAudioState(bgmEnabled, sfxEnabled) {
