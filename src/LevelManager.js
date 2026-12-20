@@ -11,6 +11,9 @@ import { EndPointSign } from './EndPointSign.js'
 const UNUSED_PLATFORM_Y = -1.25;
 const INTRO_HIDE_Y = -2.65;
 const INTRO_DURATION = 1.75;
+const ROUND_FADE_OUT = 0.22;
+const ROUND_FADE_HOLD = 0.08;
+const ROUND_FADE_IN = 0.28;
 
 function easeOutBack(t, s = 1.35) {
     const c = t - 1;
@@ -45,6 +48,11 @@ class LevelManager {
         this.celebrateTimer = 0;
         this.entering = false;
         this.introAnim = null;
+        this.roundTransition = null;
+    }
+
+    isInputLocked() {
+        return this.entering || this.celebrating || Boolean(this.roundTransition);
     }
 
     loadLevelData(levelId) {
@@ -252,7 +260,7 @@ class LevelManager {
             canOpenDoor: Boolean(this.canOpenSomeDoor),
             nearLockedKeyDoor: Boolean(this.nearLockedKeyDoor),
             pointerLocked: this.game.inputHandler.isPointerLocked,
-            entering: this.entering,
+            entering: this.entering || Boolean(this.roundTransition),
         });
     }
 
@@ -288,6 +296,9 @@ class LevelManager {
     updateVisuals(frameDt) {
         if (this.entering) {
             this.updateIntroAnimation(frameDt);
+        }
+        if (this.roundTransition) {
+            this.updateRoundTransition(frameDt);
         }
         if (this.endPointSign) {
             this.endPointSign.update(frameDt);
@@ -366,8 +377,54 @@ class LevelManager {
         this.prepareRound(0);
     }
 
+    startRoundTransition(nextRound) {
+        this.roundTransition = {
+            elapsed: 0,
+            nextRound,
+            switched: false,
+        };
+        this.game.UI.setRoundFade(0);
+        this.refreshHud();
+    }
+
+    updateRoundTransition(frameDt) {
+        const tr = this.roundTransition;
+        if (!tr) return;
+        tr.elapsed += frameDt;
+        const t = tr.elapsed;
+
+        if (t < ROUND_FADE_OUT) {
+            const u = t / ROUND_FADE_OUT;
+            this.game.UI.setRoundFade(u * u * (3 - 2 * u));
+            return;
+        }
+
+        if (!tr.switched) {
+            tr.switched = true;
+            this.game.UI.setRoundFade(1);
+            this.prepareRound(tr.nextRound);
+            this.game.inputHandler.reset();
+        }
+
+        if (t < ROUND_FADE_OUT + ROUND_FADE_HOLD) {
+            this.game.UI.setRoundFade(1);
+            return;
+        }
+
+        const fadeInElapsed = t - (ROUND_FADE_OUT + ROUND_FADE_HOLD);
+        if (fadeInElapsed < ROUND_FADE_IN) {
+            const u = 1 - fadeInElapsed / ROUND_FADE_IN;
+            this.game.UI.setRoundFade(u * u * (3 - 2 * u));
+            return;
+        }
+
+        this.game.UI.setRoundFade(0);
+        this.roundTransition = null;
+        this.refreshHud();
+    }
+
     retryThisRound(force = false) {
-        if (this.entering || this.celebrating || (!this.recording && !force)) return;
+        if (this.isInputLocked() || (!this.recording && !force)) return;
         this.game.audio.playSfx('roundRewind');
         this.game.vfx?.triggerRewind();
         this.recording = false;
@@ -375,7 +432,7 @@ class LevelManager {
     }
 
     cancelLastRound() {
-        if (this.entering || this.celebrating || this.recording == true || this.round <= 0) return;
+        if (this.isInputLocked() || this.recording == true || this.round <= 0) return;
         this.game.audio.playSfx('roundRewind');
         this.game.vfx?.triggerRewind();
         this.recording = true;
@@ -383,7 +440,7 @@ class LevelManager {
     }
 
     startRound() {
-        if (this.entering || this.celebrating || this.recording) return;
+        if (this.isInputLocked() || this.recording) return;
         this.game.audio.playSfx('roundStart');
         this.recording = true;
         for (let i = 0; i < this.round; i++) {
@@ -393,7 +450,7 @@ class LevelManager {
     }
 
     endRound() {
-        if (this.entering || this.celebrating || !this.recording) return;
+        if (this.isInputLocked() || !this.recording) return;
         this.recording = false;
         this.recordedStates.push(this.statesThisRound);
         if (this.round == this.maxAgent) {
@@ -401,7 +458,7 @@ class LevelManager {
             return;
         }
         this.game.audio.playSfx('roundEnd');
-        this.prepareRound(this.round + 1);
+        this.startRoundTransition(this.round + 1);
     }
 
     winCheck() {

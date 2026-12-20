@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 const SNOW_COUNT = 2600;
-const SNOW_SPAN_XZ = 36.0;
-const SNOW_Y_MIN = -2.0;
-const SNOW_Y_SPAN = 16.5;
+const SNOW_SPAN_XZ = 40.0;
+const SNOW_Y_MIN = -2.2;
+const SNOW_Y_SPAN = 22.0;
 const MAX_BLUR_PIXELS = 1280 * 720;
 const FIREWORK_BURSTS = 3;
 const FIREWORK_PER_BURST = 64;
@@ -95,18 +95,22 @@ attribute vec3 aParam;
 
 uniform float uTime;
 uniform float uPixelRatio;
+uniform vec3 uSnowCenter;
+uniform float uSizeBoost;
+uniform float uAlphaBoost;
 
 varying float vAlpha;
 
 void main() {
     const float HALF_XZ = ${(SNOW_SPAN_XZ * 0.5).toFixed(1)};
     const float SPAN_XZ = ${SNOW_SPAN_XZ.toFixed(1)};
-    const float Y_MIN = ${SNOW_Y_MIN.toFixed(1)};
+    const float HALF_Y = ${(SNOW_Y_SPAN * 0.5).toFixed(1)};
     const float Y_SPAN = ${SNOW_Y_SPAN.toFixed(1)};
+    const float GROUND_Y = ${SNOW_Y_MIN.toFixed(1)};
 
     float phase = aParam.x;
-    float fall = mod(position.y - Y_MIN - uTime * aParam.y, Y_SPAN);
-    float y = Y_MIN + fall;
+    float yRel = mod(position.y - uTime * aParam.y - uSnowCenter.y + HALF_Y, Y_SPAN) - HALF_Y;
+    float y = uSnowCenter.y + yRel;
 
     float windX = uTime * 0.28
         + sin(uTime * 0.52 + phase + y * 0.30) * 0.65
@@ -115,16 +119,19 @@ void main() {
         + cos(uTime * 0.46 + phase * 1.27 + y * 0.26) * 0.55
         + sin(uTime * 0.21 + position.x * 0.14) * 0.30;
 
-    float x = mod(position.x + HALF_XZ + windX, SPAN_XZ) - HALF_XZ;
-    float z = mod(position.z + HALF_XZ + windZ, SPAN_XZ) - HALF_XZ;
+    float xRel = mod(position.x + windX - uSnowCenter.x + HALF_XZ, SPAN_XZ) - HALF_XZ;
+    float zRel = mod(position.z + windZ - uSnowCenter.z + HALF_XZ, SPAN_XZ) - HALF_XZ;
+    float x = uSnowCenter.x + xRel;
+    float z = uSnowCenter.z + zRel;
 
-    float hNorm = fall / Y_SPAN;
+    float hNorm = (yRel + HALF_Y) / Y_SPAN;
     float edgeY = smoothstep(0.0, 0.12, hNorm) * (1.0 - smoothstep(0.84, 1.0, hNorm));
-    float edgeXZ = 1.0 - smoothstep(0.76, 1.0, length(vec2(x, z)) / HALF_XZ);
+    float aboveGround = smoothstep(GROUND_Y, GROUND_Y + 1.0, y);
+    float edgeXZ = 1.0 - smoothstep(0.76, 1.0, length(vec2(xRel, zRel)) / HALF_XZ);
 
     vec4 mvPos = modelViewMatrix * vec4(x, y, z, 1.0);
     float dist = max(0.1, -mvPos.z);
-    float alpha = edgeY * edgeXZ * smoothstep(1.8, 4.2, dist);
+    float alpha = edgeY * aboveGround * edgeXZ * smoothstep(2.0, 4.8, dist) * uAlphaBoost;
 
     // 不可见粒子直接在裁剪空间剔除，避免光栅化空开销
     if (alpha <= 0.01 || mvPos.z > -0.2) {
@@ -134,8 +141,8 @@ void main() {
         return;
     }
 
-    vAlpha = alpha;
-    gl_PointSize = clamp(aParam.z * uPixelRatio * (45.0 / dist), 1.8, 8.5 * uPixelRatio);
+    vAlpha = min(1.0, alpha);
+    gl_PointSize = clamp(aParam.z * uPixelRatio * uSizeBoost * (48.0 / dist), 1.8, 10.5 * uPixelRatio);
     gl_Position = projectionMatrix * mvPos;
 }
 `;
@@ -148,7 +155,7 @@ void main() {
     float r2 = dot(p, p);
     if (r2 > 1.0) discard;
 
-    gl_FragColor = vec4(vec3(0.48, 0.52, 0.60), (1.0 - r2) * (1.0 - r2) * vAlpha * 0.65);
+    gl_FragColor = vec4(vec3(0.68, 0.74, 0.84), (1.0 - r2) * (1.0 - r2) * vAlpha * 0.72);
 }
 `;
 
@@ -299,6 +306,10 @@ class VisualEffects {
         this.focusDist = 10.0;
         this.rewindProgress = 0;
         this._bufSize = new THREE.Vector2();
+        this._camForward = new THREE.Vector3();
+        this._targetSnowCenter = new THREE.Vector3(0, 7.0, 0);
+        this.snowCenter = new THREE.Vector3(0, 7.0, 0);
+        this.snowCenterInitialized = false;
 
         this._initSnowfall();
         this._initCelebrationVfx();
@@ -472,6 +483,9 @@ class VisualEffects {
             uniforms: {
                 uTime: { value: 0 },
                 uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+                uSnowCenter: { value: this.snowCenter },
+                uSizeBoost: { value: 1.0 },
+                uAlphaBoost: { value: 1.0 },
             },
             vertexShader: SNOW_VERTEX_SHADER,
             fragmentShader: SNOW_FRAGMENT_SHADER,
@@ -592,6 +606,26 @@ class VisualEffects {
 
         this.time += frameDt;
         this.snowMaterial.uniforms.uTime.value = this.time;
+
+        // 菜单远景时让雪域环绕在镜头前方，保证前景与夜空都有清晰的层次飘雪；游玩时锚定关卡中心
+        const inMenuView = !this.game.levelManager;
+        if (inMenuView) {
+            camera.getWorldDirection(this._camForward);
+            this._targetSnowCenter.copy(camera.position).addScaledVector(this._camForward, 18.0);
+        } else {
+            this._targetSnowCenter.set(0, 7.0, 0);
+        }
+        if (!this.snowCenterInitialized || frameDt <= 0) {
+            this.snowCenter.copy(this._targetSnowCenter);
+            this.snowCenterInitialized = true;
+        } else {
+            this.snowCenter.lerp(this._targetSnowCenter, 1 - Math.exp(-frameDt * 3.5));
+        }
+        const targetSizeBoost = inMenuView ? 1.45 : 1.0;
+        const targetAlphaBoost = inMenuView ? 1.25 : 0.92;
+        const boostAlpha = frameDt <= 0 ? 1 : (1 - Math.exp(-frameDt * 4.0));
+        this.snowMaterial.uniforms.uSizeBoost.value += (targetSizeBoost - this.snowMaterial.uniforms.uSizeBoost.value) * boostAlpha;
+        this.snowMaterial.uniforms.uAlphaBoost.value += (targetAlphaBoost - this.snowMaterial.uniforms.uAlphaBoost.value) * boostAlpha;
 
         if (this.celebrateActive) {
             this.celebrateElapsed += frameDt;

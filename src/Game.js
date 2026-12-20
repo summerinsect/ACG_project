@@ -26,7 +26,11 @@ class Game {
         document.body.appendChild(container);
 
         this.assets = null;
-        this.assetsManager = new AssetsManager(this);
+        this.loadingStartedAt = performance.now();
+        this.loadingSlowNotified = false;
+        this.assetsManager = new AssetsManager(this, {
+            onUpdate: snapshot => this.onAssetsProgress(snapshot),
+        });
         this.audio = new AudioManager();
 
         this.followCamera = new FollowCamera();
@@ -36,6 +40,7 @@ class Game {
         this.scene.fog = new THREE.FogExp2(0x111a2e, 0.0032);
 
         this.backgroundReady = false;
+        this.skyboxReady = false;
 
         // 暗夜冷蓝月光天光 + 深靛蓝地面反射，保持暗部层次与冷暖反差
         const hemiLight = new THREE.HemisphereLight(0x6ea6ff, 0x243462, 0.80);
@@ -134,10 +139,17 @@ class Game {
                 clearProgress(this.progress);
                 this.UI.refreshLevelSelect(levels, this.progress);
             },
+            retryLoad: () => {
+                this.loadingStartedAt = performance.now();
+                this.loadingSlowNotified = false;
+                this.assetsManager.retryFailed();
+            },
             startLevel: (index, playIntro = true) => {
+                if (!this.assetsManager.isAllReady()) return;
                 const fromMenu = !this.levelManager;
                 this.currentIndex = index;
                 this.vfx?.clearWinCelebration();
+                this.UI.setRoundFade(0);
                 if (this.levelManager) this.scene.remove(this.levelManager.levelRoot);
                 this.levelManager = new LevelManager(this, index);
                 this.levelManager.initLevel(playIntro, fromMenu);
@@ -177,8 +189,17 @@ class Game {
             },
             quit: () => { this.levelManager.prepareRound(0); this.setState('menu'); },
         });
-        this.state = 'menu';
+        this.state = 'loading';
         this.UI.show(this.state);
+        this.onAssetsProgress(this.assetsManager.getSnapshot());
+    }
+
+    onAssetsProgress(snapshot) {
+        if (!this.UI) return;
+        this.UI.updateLoading({
+            ...snapshot,
+            slow: this.loadingSlowNotified,
+        });
     }
 
     onDeviceChange(device) {
@@ -208,6 +229,9 @@ class Game {
             if (this.levelManager) this.scene.remove(this.levelManager.levelRoot);
             this.levelManager = null;
             this.vfx?.clearWinCelebration();
+            this.UI.setRoundFade(0);
+        } else if (next === 'win' || next === 'lose') {
+            this.UI.setRoundFade(0);
         }
 
         if (next === 'playing') {
@@ -226,17 +250,13 @@ class Game {
     }
 
     loadSkyBox() {
-        const texLoader = new THREE.TextureLoader();
-        texLoader.load(`${import.meta.env.BASE_URL}skybox.png`, (skyTex) => {
-            skyTex.mapping = THREE.EquirectangularReflectionMapping;
-            skyTex.colorSpace = THREE.SRGBColorSpace;
+        const skyTex = this.assets.get('skybox');
+        if (!skyTex) return;
+        this.scene.background = skyTex;
+        this.scene.backgroundIntensity = 0.85;
 
-            this.scene.background = skyTex;
-            this.scene.backgroundIntensity = 0.85;
-
-            this.scene.environment = skyTex;
-            this.scene.environmentIntensity = 0.22;
-        })
+        this.scene.environment = skyTex;
+        this.scene.environmentIntensity = 0.22;
     }
 
     loadBackground() {
@@ -347,12 +367,32 @@ class Game {
     }
 
     render(time) {
-        if (this.backgroundReady == false) {
-            if (this.assetsManager.ready.get('background') == false) return;
+        if (!this.backgroundReady && this.assetsManager.ready.get('background')) {
             this.backgroundReady = true;
             this.loadBackground();
+        }
+        if (!this.skyboxReady && this.assetsManager.ready.get('skybox')) {
+            this.skyboxReady = true;
             this.loadSkyBox();
         }
+
+        if (this.state === 'loading') {
+            if (!this.loadingSlowNotified && performance.now() - this.loadingStartedAt > 7000) {
+                this.loadingSlowNotified = true;
+                this.onAssetsProgress(this.assetsManager.getSnapshot());
+            }
+            if (!this.backgroundReady || !this.skyboxReady || !this.assetsManager.isAllReady()) {
+                return;
+            }
+            this.lastTime = time;
+            this.followCamera.updateMenuOrbit(0);
+            this.composer.render(0);
+            this.UI.fadeOutLoading();
+            this.setState('menu');
+            return;
+        }
+
+        if (!this.backgroundReady) return;
 
         if (this.lastTime == null) this.lastTime = time;
         const frameDt = Math.min((time - this.lastTime) / 1000, 0.25);
