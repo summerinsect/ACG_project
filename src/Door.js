@@ -55,13 +55,9 @@ class Door{
 		this.rotateSpeed = Math.PI;
 		this.prevAngle = 0;
 		this.currentAngle = 0;
+		this.openSign = 1;
 		// 路的方向是 z，门垂直于路，门的方向就是 x
         this.dirVec = (road.direction == 'z' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1));
-		{
-			const ox = this.dirVec.z, oz = -this.dirVec.x;
-			const roadPos = road.mesh.position, doorPos = this.leftDoorRoot.position;
-            this.angleSign = (ox * (roadPos.x - doorPos.x) + oz * (roadPos.z - doorPos.z) > 0 ? 1 : -1);
-		}
 	}
 
 	setColor(index) {
@@ -90,20 +86,20 @@ class Door{
 		this.rightDoorRoot.rotation.y = 0;
 	}
 
+	setOpening(state, actor = this.player.state) {
+		if (state && !this.opening) {
+			const proj = this.dirVec.z * (this.mesh.position.x - actor.x)
+				- this.dirVec.x * (this.mesh.position.z - actor.z);
+			this.openSign = proj >= 0 ? 1 : -1;
+		}
+		this.opening = state;
+	}
+
 	tick() {
 		this.prevAngle = this.currentAngle;
-		if (this.opening) {
-			this.currentAngle += this.rotateSpeed * this.game.TICK;
-		}
-		else {
-			this.currentAngle -= this.rotateSpeed * this.game.TICK;
-		}
-		if (this.currentAngle >= Math.PI / 2) {
-			this.currentAngle = Math.PI / 2;
-		}
-		if (this.currentAngle <= 0) {
-			this.currentAngle = 0;
-		}
+		const target = this.opening ? this.openSign * Math.PI / 2 : 0;
+		const diff = target - this.currentAngle;
+		this.currentAngle += Math.sign(diff) * Math.min(Math.abs(diff), this.rotateSpeed * this.game.TICK);
 		this.doorPlayerCollision(this.levelManager.player);
 		if (this.collidedInTick) {
 			if (!this.wasCollidingPlayer) {
@@ -129,12 +125,12 @@ class Door{
 
 	update(alpha) {
 		const angle = this.prevAngle + (this.currentAngle - this.prevAngle) * alpha;
-		this.leftDoorRoot.rotation.y = angle * this.angleSign;
-		this.rightDoorRoot.rotation.y = -angle * this.angleSign;
+		this.leftDoorRoot.rotation.y = angle;
+		this.rightDoorRoot.rotation.y = -angle;
 	}
 
-	get leftAngle() { return this.currentAngle * this.angleSign; }
-	get rightAngle() { return this.currentAngle * -this.angleSign; }
+	get leftAngle() { return this.currentAngle; }
+	get rightAngle() { return -this.currentAngle; }
 
 	distToLeftDoor(pos) {
 		const width = Layout.roadSize / 2;
@@ -170,7 +166,7 @@ class Door{
 	openWithKeyByPlayer() {
 		if (!this.checkOpen()) return;
 		this.player.keyCount--;
-		this.opening = true;
+		this.setOpening(true);
 		this.levelManager.statesThisRound.openDoor.push({
             tick: this.levelManager.tickCount,
             index: this.index,
@@ -183,9 +179,9 @@ class Door{
 		this.game.followCamera.addShake(0.38, { tag: 'unlock', cooldownMs: 250 });
 	}
 
-	openWithKeyByAgent() {
+	openWithKeyByAgent(actor = this.player.state) {
 		if (this.opening) return;
-		this.opening = true;
+		this.setOpening(true, actor);
 		this.game.audio.playSfx('doorUnlock', {
 			worldPos: this.mesh.position,
 			listenerPos: this.player.state,

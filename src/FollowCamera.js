@@ -50,6 +50,8 @@ class FollowCamera {
         this.trauma = 0;
         this.shakeTime = 0;
         this.shakeCooldowns = new Map();
+
+        this.intro = null;
     }
 
     resize() {
@@ -91,7 +93,67 @@ class FollowCamera {
         this.manualCooldown = 0;
         this.bobWeight = 0;
         this.trauma = 0;
+        this.intro = null;
         this.applyTransform(0, 0);
+    }
+
+    startIntro(target, facing = Math.PI, duration = 1.75, fromMenu = false) {
+        this.reset(target, facing);
+        const endYaw = this.yaw;
+        const endLowAngleT = 1 - THREE.MathUtils.clamp((DEFAULT_PITCH - MIN_PITCH) / (0.85 - MIN_PITCH), 0, 1);
+        const endLookTarget = new THREE.Vector3(target.x, target.y + endLowAngleT * 0.95, target.z);
+
+        let startYaw, startPitch, startDist, startLookTarget;
+        if (fromMenu) {
+            // 无缝承接主菜单/选关界面的当前全景机位（零跳切）
+            const dy = MENU_ORBIT_HEIGHT - MENU_ORBIT_CENTER.y;
+            startYaw = wrapAngle(this.menuOrbitAngle);
+            startPitch = Math.atan2(dy, MENU_ORBIT_RADIUS);
+            startDist = Math.hypot(MENU_ORBIT_RADIUS, dy);
+            startLookTarget = MENU_ORBIT_CENTER.clone();
+        } else {
+            // 下一关切换：从村落上空斜俯全景平滑往下推
+            startYaw = wrapAngle(endYaw + 0.32);
+            startPitch = 0.52;
+            startDist = 42;
+            startLookTarget = new THREE.Vector3(0, 1.2, -2);
+        }
+
+        this.intro = {
+            elapsed: 0,
+            duration,
+            startYaw,
+            yawDelta: wrapAngle(endYaw - startYaw),
+            startPitch,
+            endPitch: DEFAULT_PITCH,
+            startDist,
+            endDist: DEFAULT_DISTANCE,
+            startLookTarget,
+            endLookTarget,
+            endTarget: target.clone(),
+        };
+
+        this.applyIntroFrame(0);
+    }
+
+    applyIntroFrame(u) {
+        const intro = this.intro;
+        // 三次平滑进出 + 距离按对数等比缩放，避免长距离推镜末段加速撞脸
+        const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+
+        this.yaw = wrapAngle(intro.startYaw + intro.yawDelta * e);
+        this.pitch = THREE.MathUtils.lerp(intro.startPitch, intro.endPitch, e);
+        const dist = intro.startDist * Math.pow(intro.endDist / intro.startDist, e);
+        this.lookTarget.lerpVectors(intro.startLookTarget, intro.endLookTarget, e);
+        this.smoothTarget.copy(this.lookTarget);
+
+        const cp = Math.cos(this.pitch);
+        this.camera.position.set(
+            this.lookTarget.x + dist * cp * Math.sin(this.yaw),
+            this.lookTarget.y + dist * Math.sin(this.pitch),
+            this.lookTarget.z + dist * cp * Math.cos(this.yaw),
+        );
+        this.camera.lookAt(this.lookTarget);
     }
 
     getEffectiveDistance() {
@@ -128,6 +190,24 @@ class FollowCamera {
     update(frameDt, mouse, target, { facing = null, moveInput = { f: 0, r: 0 }, zoomDelta = 0 } = {}) {
         if (!this.initialized) {
             this.reset(target, facing ?? Math.PI);
+            return;
+        }
+
+        if (this.intro) {
+            const intro = this.intro;
+            intro.elapsed = Math.min(intro.duration, intro.elapsed + frameDt);
+            const u = intro.elapsed / intro.duration;
+            this.applyIntroFrame(u);
+            this.prevTargetPos.copy(target);
+
+            if (intro.elapsed >= intro.duration) {
+                this.yaw = this.targetYaw;
+                this.pitch = this.targetPitch;
+                this.distance = this.targetDistance;
+                this.smoothTarget.copy(intro.endTarget);
+                this.intro = null;
+                this.applyTransform(0, 0);
+            }
             return;
         }
 

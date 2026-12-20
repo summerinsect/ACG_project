@@ -70,7 +70,7 @@ class UI {
 
         this.screens = {
             menu: el('div', { className: 'overlay' }, [
-                el('h1', { textContent: '门' }),
+                el('h1', { textContent: '（一个精妙的标题）' }),
                 el('button', { textContent: '开始游戏', onclick: actions.selectLevel }),
                 el('button', { textContent: '设置', onclick: actions.openSettings }),
                 el('button', { textContent: '操作说明', onclick: actions.guide }),
@@ -299,6 +299,7 @@ class UI {
         canOpenDoor,
         nearLockedKeyDoor,
         pointerLocked,
+        entering = false,
     }) {
         if (this.hudLevelEl.textContent !== levelName) {
             this.hudLevelEl.textContent = levelName;
@@ -348,10 +349,14 @@ class UI {
 
         // 底部居中：完全按当前状态只展示必要引导
         const canCancel = !recording && round > 0;
-        const promptKey = `${d}|${recording}|${canCancel}|${Boolean(canPickKey)}|${Boolean(canOpenDoor)}|${Boolean(nearLockedKeyDoor)}|${Boolean(pointerLocked)}`;
+        const promptKey = `${d}|${Boolean(entering)}|${recording}|${canCancel}|${Boolean(canPickKey)}|${Boolean(canOpenDoor)}|${Boolean(nearLockedKeyDoor)}|${Boolean(pointerLocked)}`;
         if (this.lastHudCache.prompt !== promptKey) {
             this.lastHudCache.prompt = promptKey;
             this.hudPromptEl.classList.remove('accent', 'subtle');
+            if (entering) {
+                this.hudPromptEl.classList.add('hidden');
+                return;
+            }
             if (!recording) {
                 const nodes = [keyChip(getKeyLabel('primary', d), '开始本回合')];
                 if (canCancel) nodes.push(keyChip(getKeyLabel('rewind', d), '撤销上一回合'));
