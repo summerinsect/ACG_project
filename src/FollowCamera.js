@@ -44,7 +44,7 @@ class FollowCamera {
         this._up = new THREE.Vector3();
         this.initialized = false;
         this.manualCooldown = 0;
-        this.mouseSensitivity = 0.0014;
+        this.mouseSensitivity = 0.0006;
         this.menuOrbitAngle = MENU_BASE_ANGLE;
         this.menuIdleTime = 0;
 

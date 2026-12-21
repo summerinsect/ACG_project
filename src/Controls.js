@@ -26,6 +26,9 @@ export const CONTROLS = Object.freeze({
     look: {
         label: { keyboard: '鼠标', gamepad: '右摇杆' },
     },
+    zoom: {
+        label: { keyboard: '鼠标滚轮', gamepad: 'LB / RB' },
+    },
 });
 
 export function getKeyLabel(action, device = 'keyboard') {

@@ -267,6 +267,7 @@ class UI {
         const rows = [
             [getKeyLabel('move', d), '移动角色'],
             [getKeyLabel('look', d), '转动视角'],
+            [getKeyLabel('zoom', d), '缩放视角'],
             [getKeyLabel('primary', d), '开始本回合 / 拾取钥匙 / 开门'],
             [getKeyLabel('endRound', d), '提前结束本回合'],
             [getKeyLabel('rewind', d), '重试本回合 / 撤销上一回合'],
