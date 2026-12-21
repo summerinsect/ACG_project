@@ -1,4 +1,4 @@
-在线游玩：https://summerinsect.github.io/ACG_project/
+在线游玩：https://summerinsect.github.io/ACG_project/ / https://acg-project.pages.dev/
 
 本地运行：
 
