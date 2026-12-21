@@ -20,6 +20,43 @@ const BOB_AMP_Y = 0.014;
 const TRAUMA_DECAY = 4.2;
 const SHAKE_MAX_OFFSET = 0.14;
 
+// 摄像机防遮挡参数（两圈软预判射线 + 临界阻尼平滑弹簧 + 轻微离障缓冲，消除突兀跳变）
+const OCCLUSION_MIN_DIST = 2.6;
+const OCCLUSION_MARGIN = 0.55;
+const OCCLUSION_IN_TIME = 0.12;
+const OCCLUSION_OUT_TIME = 0.34;
+const OCCLUSION_RELEASE_DELAY = 0.10;
+const INNER_WHISKERS = [
+    [0, 0],
+    [0.28, 0],
+    [-0.28, 0],
+    [0, 0.22],
+    [0, -0.22],
+];
+const OUTER_WHISKERS = [
+    [0.68, 0],
+    [-0.68, 0],
+    [0, 0.46],
+    [0, -0.42],
+];
+
+// 临界阻尼弹簧平滑（起止速度连续，无指数衰减的初始顿挫感）
+function smoothDamp(current, target, velocityRef, smoothTime, dt) {
+    const t = Math.max(0.0001, smoothTime);
+    const omega = 2 / t;
+    const x = omega * dt;
+    const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const change = current - target;
+    const temp = (velocityRef.v + omega * change) * dt;
+    velocityRef.v = (velocityRef.v - omega * temp) * exp;
+    let output = target + (change + temp) * exp;
+    if ((target - current > 0) === (output > target)) {
+        output = target;
+        velocityRef.v = 0;
+    }
+    return output;
+}
+
 // 主菜单/非游玩界面全景视角（在小角度内轻缓来回摆动，始终保持村落正面构图）
 const MENU_ORBIT_CENTER = new THREE.Vector3(0, 1.2, -3);
 const MENU_ORBIT_RADIUS = 44;
@@ -42,6 +79,16 @@ class FollowCamera {
         this.prevTargetPos = new THREE.Vector3();
         this._right = new THREE.Vector3();
         this._up = new THREE.Vector3();
+        this._rayDir = new THREE.Vector3();
+        this._rayOrigin = new THREE.Vector3();
+        this._camRight = new THREE.Vector3();
+        this._camUp = new THREE.Vector3();
+        this._raycaster = new THREE.Raycaster();
+        this.solidOccluders = [];
+        this.occludedDistance = DEFAULT_DISTANCE;
+        this.occlusionVel = { v: 0 };
+        this.occlusionHoldTimer = 0;
+        this.lastSafeDist = DEFAULT_DISTANCE;
         this.initialized = false;
         this.manualCooldown = 0;
         this.mouseSensitivity = 0.0006;
@@ -60,6 +107,85 @@ class FollowCamera {
     resize() {
         this.camera.aspect = window.innerWidth / window.innerHeight;
         this.camera.updateProjectionMatrix();
+    }
+
+    setEnvironmentOccluders(backgroundRoot) {
+        this.solidOccluders = [];
+        if (!backgroundRoot) return;
+
+        backgroundRoot.updateMatrixWorld(true);
+
+        for (const child of backgroundRoot.children) {
+            const name = child.name || '';
+            const isDecor = name.startsWith('小屋')
+                || name.startsWith('圣诞树')
+                || name.startsWith('礼物盒')
+                || name.startsWith('路灯');
+            if (!isDecor) continue;
+
+            const meshes = [];
+            child.traverse(node => {
+                if (node.isMesh) meshes.push(node);
+            });
+            if (!meshes.length) continue;
+
+            const box = new THREE.Box3().setFromObject(child);
+            if (box.isEmpty()) continue;
+
+            box.expandByScalar(OCCLUSION_MARGIN + 0.75);
+            this.solidOccluders.push({ box, meshes });
+        }
+    }
+
+    castWhiskerRing(whiskers, maxDist) {
+        let minHitDist = Infinity;
+        for (const [ox, oy] of whiskers) {
+            this._rayOrigin.copy(this.lookTarget)
+                .addScaledVector(this._camRight, ox)
+                .addScaledVector(this._camUp, oy);
+
+            this._raycaster.set(this._rayOrigin, this._rayDir);
+            this._raycaster.near = 0.25;
+            this._raycaster.far = maxDist;
+
+            for (const item of this.solidOccluders) {
+                if (!this._raycaster.ray.intersectsBox(item.box)) continue;
+                const hits = this._raycaster.intersectObjects(item.meshes, false);
+                if (hits.length > 0 && hits[0].distance < minHitDist) {
+                    minHitDist = hits[0].distance;
+                }
+            }
+        }
+        return minHitDist;
+    }
+
+    computeSolidOcclusionDist(desiredDist) {
+        if (!this.solidOccluders.length) return desiredDist;
+
+        const cp = Math.cos(this.pitch);
+        const dirX = cp * Math.sin(this.yaw);
+        const dirY = Math.sin(this.pitch);
+        const dirZ = cp * Math.cos(this.yaw);
+        this._rayDir.set(dirX, dirY, dirZ).normalize();
+
+        // 计算垂直于视线的局部右/上轴，用于内外两圈多射线检测
+        this._camRight.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+        this._camUp.crossVectors(this._camRight, this._rayDir).normalize();
+
+        const maxDist = desiredDist + OCCLUSION_MARGIN;
+        const innerHit = this.castWhiskerRing(INNER_WHISKERS, maxDist);
+        if (Number.isFinite(innerHit)) {
+            return Math.min(desiredDist, Math.max(OCCLUSION_MIN_DIST, innerHit - OCCLUSION_MARGIN));
+        }
+
+        // 外圈提前感应到即将扫过的障碍边缘时，先温和预缩一部分距离，消除进入遮挡瞬间的阶跃感
+        const outerHit = this.castWhiskerRing(OUTER_WHISKERS, maxDist);
+        if (Number.isFinite(outerHit)) {
+            const outerSafe = Math.min(desiredDist, Math.max(OCCLUSION_MIN_DIST, outerHit - OCCLUSION_MARGIN));
+            return THREE.MathUtils.lerp(desiredDist, outerSafe, 0.35);
+        }
+
+        return desiredDist;
     }
 
     addShake(amount, { tag = '', cooldownMs = 350 } = {}) {
@@ -100,7 +226,11 @@ class FollowCamera {
         this.bobWeight = 0;
         this.trauma = 0;
         this.intro = null;
-        this.applyTransform(0, 0);
+        this.occludedDistance = this.getEffectiveDistance();
+        this.occlusionVel.v = 0;
+        this.occlusionHoldTimer = 0;
+        this.lastSafeDist = this.occludedDistance;
+        this.applyTransform(0, 0, 0);
     }
 
     startIntro(target, facing = Math.PI, duration = 1.75, fromMenu = false) {
@@ -169,14 +299,51 @@ class FollowCamera {
         return this.distance + pitchPullback;
     }
 
-    applyTransform(offsetX = 0, offsetY = 0) {
+    applyTransform(offsetX = 0, offsetY = 0, frameDt = 0) {
         const cp = Math.cos(this.pitch);
-        const dist = this.getEffectiveDistance();
+        const desiredDist = this.getEffectiveDistance();
 
         // 低俯仰角时轻微抬高注视点，让角色落在画面偏下位置，上半画面自然露出村落与星空
         const lowAngleT = 1 - THREE.MathUtils.clamp((this.pitch - MIN_PITCH) / (0.85 - MIN_PITCH), 0, 1);
         const lookLift = lowAngleT * 0.95;
         this.lookTarget.set(this.smoothTarget.x, this.smoothTarget.y + lookLift, this.smoothTarget.z);
+
+        // 全部场景装饰（小屋/圣诞树/礼物盒/路灯）：两圈预判射线 + 临界阻尼弹簧平滑过渡
+        const rawSafeDist = this.computeSolidOcclusionDist(desiredDist);
+        if (frameDt <= 0) {
+            this.occludedDistance = rawSafeDist;
+            this.lastSafeDist = rawSafeDist;
+            this.occlusionVel.v = 0;
+            this.occlusionHoldTimer = 0;
+        } else {
+            // 刚移出障碍时稍作 0.1s 滞留缓冲，避免掠过路灯/箱角时来回抽动
+            let targetSafeDist = rawSafeDist;
+            if (rawSafeDist < this.occludedDistance - 0.05) {
+                this.occlusionHoldTimer = OCCLUSION_RELEASE_DELAY;
+                this.lastSafeDist = rawSafeDist;
+            } else if (this.occlusionHoldTimer > 0 && rawSafeDist > this.lastSafeDist + 0.05) {
+                this.occlusionHoldTimer = Math.max(0, this.occlusionHoldTimer - frameDt);
+                targetSafeDist = Math.min(rawSafeDist, this.lastSafeDist);
+            } else {
+                this.lastSafeDist = rawSafeDist;
+            }
+
+            const smoothTime = targetSafeDist < this.occludedDistance
+                ? OCCLUSION_IN_TIME
+                : OCCLUSION_OUT_TIME;
+            this.occludedDistance = smoothDamp(
+                this.occludedDistance,
+                targetSafeDist,
+                this.occlusionVel,
+                smoothTime,
+                frameDt
+            );
+            if (this.occludedDistance > desiredDist) {
+                this.occludedDistance = desiredDist;
+                if (this.occlusionVel.v > 0) this.occlusionVel.v = 0;
+            }
+        }
+        const dist = this.occludedDistance;
 
         this.camera.position.set(
             this.lookTarget.x + dist * cp * Math.sin(this.yaw),
@@ -212,7 +379,11 @@ class FollowCamera {
                 this.distance = this.targetDistance;
                 this.smoothTarget.copy(intro.endTarget);
                 this.intro = null;
-                this.applyTransform(0, 0);
+                this.occludedDistance = this.getEffectiveDistance();
+                this.occlusionVel.v = 0;
+                this.occlusionHoldTimer = 0;
+                this.lastSafeDist = this.occludedDistance;
+                this.applyTransform(0, 0, 0);
             }
             return;
         }
@@ -280,7 +451,7 @@ class FollowCamera {
             this.trauma = Math.max(0, this.trauma - frameDt * TRAUMA_DECAY);
         }
 
-        this.applyTransform(shakeX, bobY + shakeY);
+        this.applyTransform(shakeX, bobY + shakeY, frameDt);
     }
 }
 

@@ -364,6 +364,8 @@ class Game {
             pl.position.set(...cfg.pos);
             this.background.add(pl);
         }
+
+        this.followCamera.setEnvironmentOccluders(this.background);
     }
 
     render(time) {
