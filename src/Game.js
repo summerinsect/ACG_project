@@ -298,7 +298,29 @@ class Game {
             }
 
             if (child.isMesh && child.name == '村落小路') {
+                // Blender 中使用 Generated 坐标导出 glTF 时会退回碎裂的 UV 岛；按局部 XZ 平面正交重投射 UV 还原无缝铺装
+                const geo = child.geometry;
+                const posAttr = geo.getAttribute('position');
+                const uvAttr = geo.getAttribute('uv');
+                if (posAttr && uvAttr) {
+                    geo.computeBoundingBox();
+                    const bb = geo.boundingBox;
+                    const span = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z, 1e-4);
+                    for (let i = 0; i < posAttr.count; i++) {
+                        const u = (posAttr.getX(i) - bb.min.x) / span;
+                        const v = (posAttr.getZ(i) - bb.min.z) / span;
+                        uvAttr.setXY(i, u, v);
+                    }
+                    uvAttr.needsUpdate = true;
+                }
+
                 const mat = child.material;
+                for (const tex of [mat.map, mat.normalMap, mat.roughnessMap]) {
+                    if (tex) {
+                        tex.wrapS = THREE.RepeatWrapping;
+                        tex.wrapT = THREE.RepeatWrapping;
+                    }
+                }
                 const rampColor = new THREE.Color('#c6f0ff');
 
                 mat.onBeforeCompile = (shader) => {
