@@ -217,6 +217,34 @@ class Door{
 		}
 		this.player.move(newX, newZ);
 	}
+
+	valid(newPos) {
+		const lastPos = new THREE.Vector3(this.player.state.x, 0, this.player.state.z);
+
+		function check(A, B, C, D) { // THREE.Vector3
+			const AB = new THREE.Vector3(B.x - A.x, 0, B.z - A.z);
+			const AC = new THREE.Vector3(C.x - A.x, 0, C.z - A.z);
+			const AD = new THREE.Vector3(D.x - A.x, 0, D.z - A.z);
+			const CAB = AC.x * AB.z - AC.z * AB.x;
+			const DAB = AD.x * AB.z - AD.z * AB.x;
+			const CtoAB = distToSegment(C, A, B);
+			const DtoAB = distToSegment(D, A, B);
+			if (CAB * DAB < 0 && CtoAB.dist < 0.5 && DtoAB.dist < 0.5) return false;
+			return true;
+		}
+
+		const width = Layout.roadSize / 2;
+		const leftRotDirVec = this.dirVec.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.leftAngle);
+		const la = new THREE.Vector3();
+		this.leftDoorRoot.getWorldPosition(la); // 门轴静止可以直接取世界坐标
+		const lb = new THREE.Vector3(la.x + width * leftRotDirVec.x, la.y, la.z + width * leftRotDirVec.z);
+		const rightRotDirVec = this.dirVec.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.rightAngle);
+		const ra = new THREE.Vector3();
+		this.rightDoorRoot.getWorldPosition(ra);// 门轴静止可以直接取世界坐标
+		const rb = new THREE.Vector3(ra.x - width * rightRotDirVec.x, ra.y, ra.z - width * rightRotDirVec.z);
+
+        return check(la, lb, lastPos, newPos) && check(ra, rb, lastPos, newPos);
+	}
 }
 
 export { Door };

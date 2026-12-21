@@ -273,8 +273,8 @@ class LevelManager {
             }
             this.player.tick();
             this.canPickSomeKey = this.canOpenSomeDoor = this.nearLockedKeyDoor = false;
-            this.doors.forEach(door => { door.tick(); });
             this.agents.forEach(agent => { agent.tick(); });
+            this.doors.forEach(door => { door.tick(); });
             this.pressurePlates.forEach(pressurePlate => { pressurePlate.tick(); });
             this.keys.forEach(key => { key.tick(true); });
             this.refreshHud();
@@ -482,6 +482,7 @@ class LevelManager {
         let valid = false;
         this.platforms.forEach(platform => { valid |= platform.valid(pos); });
         this.roads.forEach(road => { valid |= road.valid(pos); });
+        this.doors.forEach(door => { valid &= door.valid(pos); });
         return valid;
     }
 
